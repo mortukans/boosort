@@ -1,0 +1,23 @@
+{
+ "images": [
+  {
+   "idiom": "universal",
+   "scale": "1x",
+   "filename": "wisp_sleep.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "2x",
+   "filename": "wisp_sleep@2x.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "3x",
+   "filename": "wisp_sleep@3x.png"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

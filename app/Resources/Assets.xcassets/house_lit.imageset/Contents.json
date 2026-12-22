@@ -1,0 +1,23 @@
+{
+ "images": [
+  {
+   "idiom": "universal",
+   "scale": "1x",
+   "filename": "house_lit.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "2x",
+   "filename": "house_lit@2x.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "3x",
+   "filename": "house_lit@3x.png"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

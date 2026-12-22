@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- AdMob ad units of THIS game: AdMob website, Apps, your app, Ad units. They contain a slash "/". -->
+	<!-- Debug builds ignore them and use Google's test units. -->
+	<key>AdMobBannerUnitID</key>
+	<string>REPLACE_ME</string>
+	<key>AdMobInterstitialUnitID</key>
+	<string>REPLACE_ME</string>
+	<key>AdMobRewardedUnitID</key>
+	<string>REPLACE_ME</string>
+	<key>AdMobAppOpenUnitID</key>
+	<string>REPLACE_ME</string>
+	<!-- true: test ads in a Release build too, for TestFlight. Must be false for the App Store. -->
+	<key>ForceTestAds</key>
+	<false/>
+	<!-- G for a 4+ app, PG for a 9+ app. -->
+	<key>MaxAdContentRating</key>
+	<string>G</string>
+	<key>ProductPrefix</key>
+	<string>lv.boosort.app</string>
+	<key>TermsURL</key>
+	<string>https://www.apple.com/legal/internet-services/itunes/dev/stdeula/</string>
+	<key>PrivacyURL</key>
+	<string>REPLACE_ME</string>
+	<key>SupportEmail</key>
+	<string>REPLACE_ME</string>
+	<!-- Optional. An https address of a JSON file with only the values to change. Empty: not used. -->
+	<key>RemoteConfigURL</key>
+	<string></string>
+	<!-- true only after adding the iCloud key-value storage capability. -->
+	<key>UseCloudSave</key>
+	<false/>
+</dict>
+</plist>

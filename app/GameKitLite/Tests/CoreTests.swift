@@ -1,0 +1,136 @@
+import XCTest
+
+/// Save file, days, economy, remote values, levels and the rating rule.
+@MainActor
+final class CoreTests: XCTestCase {
+
+    private func makeFolder() -> URL {
+        return FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    private func makeEconomy(_ save: SaveStore) -> Economy {
+        return Economy(save: save, config: RemoteConfig(hostedURL: nil), analytics: ConsoleAnalytics())
+    }
+
+    func testOldSaveWithMissingKeysStillLoads() throws {
+        let old = Data("{\"coins\": 77, \"highestLevelFinished\": 12}".utf8)
+        let save = try JSONDecoder().decode(SaveData.self, from: old)
+        XCTAssertEqual(save.coins, 77)
+        XCTAssertEqual(save.highestLevelFinished, 12)
+        XCTAssertEqual(save.settings, GameSettings())
+    }
+
+    func testSaveSurvivesARestart() {
+        let folder = makeFolder()
+        let first = SaveStore(folder: folder)
+        first.update { data in
+            data.coins = 250
+            data.stars = [1: 3, 2: 2]
+        }
+        XCTAssertTrue(first.flush())
+        let second = SaveStore(folder: folder)
+        XCTAssertEqual(second.data.coins, 250)
+        XCTAssertEqual(second.data.stars[1], 3)
+    }
+
+    func testMergeKeepsTheBestOfTwoDevices() {
+        var phone = SaveData()
+        phone.updatedAt = Date(timeIntervalSince1970: 200)
+        phone.coins = 10
+        phone.stars = [1: 3]
+        var tablet = SaveData()
+        tablet.updatedAt = Date(timeIntervalSince1970: 100)
+        tablet.coins = 500
+        tablet.stars = [1: 1, 2: 2]
+        tablet.highestLevelFinished = 2
+        let result = SaveData.merged(phone, tablet)
+        XCTAssertEqual(result.coins, 500)
+        XCTAssertEqual(result.stars, [1: 3, 2: 2])
+        XCTAssertEqual(result.highestLevelFinished, 2)
+    }
+
+    func testCoinPackIsPaidOnce() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        let before = economy.coins
+        XCTAssertTrue(economy.grantPurchasedCoins(1_000, transactionID: "t1"))
+        XCTAssertTrue(economy.grantPurchasedCoins(1_000, transactionID: "t1"))
+        XCTAssertEqual(economy.coins, before + 1_000)
+    }
+
+    func testReplayPaysOnlyNewStars() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        XCTAssertEqual(economy.recordJourneyWin(level: 1, stars: 2), 20)
+        XCTAssertEqual(economy.recordJourneyWin(level: 1, stars: 2), 0)
+        XCTAssertEqual(economy.recordJourneyWin(level: 1, stars: 3), 5)
+    }
+
+    func testPassHintsComeFirstAndRunOut() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        for _ in 0..<3 {
+            XCTAssertEqual(economy.useHint(level: 1, isPass: true), .passFree)
+        }
+        XCTAssertEqual(economy.useHint(level: 1, isPass: true), .coins)
+    }
+
+    func testDailyStreak() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        let today = Date()
+        let calendar = DayClock.calendar
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let muchLater = calendar.date(byAdding: .day, value: 5, to: today) ?? today
+        XCTAssertEqual(economy.recordDailyWin(now: today), 1)
+        XCTAssertEqual(economy.recordDailyWin(now: today), 1)
+        XCTAssertEqual(economy.recordDailyWin(now: tomorrow), 2)
+        XCTAssertEqual(economy.currentStreak(now: muchLater), 0)
+        XCTAssertEqual(economy.recordDailyWin(now: muchLater), 1)
+    }
+
+    func testDayNumbers() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Riga"))
+        let late = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 23, minute: 50)))
+        let next = late.addingTimeInterval(1_200)
+        XCTAssertEqual(DayClock.dayNumber(of: late, installedAt: late, calendar: calendar), 1)
+        XCTAssertEqual(DayClock.dayNumber(of: next, installedAt: late, calendar: calendar), 2)
+        XCTAssertEqual(DayClock.key(for: next, calendar: calendar), "2026-12-23")
+        XCTAssertEqual(DayClock.seed(for: late, calendar: calendar), 20261222)
+    }
+
+    func testHostedConfigMayHoldOnlyAFewKeys() throws {
+        let base = try XCTUnwrap(RemoteConfig.dictionary(from: JSONEncoder().encode(RemoteConfigValues())))
+        let merged = RemoteConfig.merge(base, with: ["ads": ["minGapSeconds": 75]])
+        let values = try XCTUnwrap(RemoteConfig.decode(merged))
+        XCTAssertEqual(values.ads.minGapSeconds, 75)
+        XCTAssertEqual(values.ads.firstAdLevel, 4)
+    }
+
+    private struct TinyLevel: Decodable, Equatable {
+        let id: Int
+    }
+
+    func testLevelFileShapes() throws {
+        let list = try LevelStore<TinyLevel>(data: Data("[{\"id\": 1}, {\"id\": 2}]".utf8))
+        let object = try LevelStore<TinyLevel>(data: Data("{\"version\": 1, \"levels\": [{\"id\": 1}]}".utf8))
+        XCTAssertEqual(list.count, 2)
+        XCTAssertEqual(object.level(number: 1), TinyLevel(id: 1))
+        XCTAssertNil(object.level(number: 2))
+        XCTAssertThrowsError(try LevelStore<TinyLevel>(data: Data("[]".utf8)))
+    }
+
+    func testReviewOnlyAfterAGoodWin() {
+        var facts = ReviewPrompt.Facts(
+            didWin: true, stars: 3, level: 10, dayNumber: 3, adWasJustShown: false,
+            lastAskedAt: nil, lastAskedVersion: "", currentVersion: "1.0", now: Date())
+        let rules = ReviewRules()
+        XCTAssertTrue(ReviewPrompt.shouldAsk(facts, rules: rules))
+        facts.adWasJustShown = true
+        XCTAssertFalse(ReviewPrompt.shouldAsk(facts, rules: rules))
+        facts.adWasJustShown = false
+        facts.didWin = false
+        XCTAssertFalse(ReviewPrompt.shouldAsk(facts, rules: rules))
+    }
+}

@@ -1,0 +1,23 @@
+{
+ "images": [
+  {
+   "idiom": "universal",
+   "scale": "1x",
+   "filename": "ghost_pip_stack_blink.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "2x",
+   "filename": "ghost_pip_stack_blink@2x.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "3x",
+   "filename": "ghost_pip_stack_blink@3x.png"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

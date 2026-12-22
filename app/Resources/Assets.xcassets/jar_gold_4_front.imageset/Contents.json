@@ -1,0 +1,23 @@
+{
+ "images": [
+  {
+   "idiom": "universal",
+   "scale": "1x",
+   "filename": "jar_gold_4_front.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "2x",
+   "filename": "jar_gold_4_front@2x.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "3x",
+   "filename": "jar_gold_4_front@3x.png"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "images": [
+  {
+   "idiom": "universal",
+   "scale": "1x",
+   "filename": "ghost_nox_free_happy.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "2x",
+   "filename": "ghost_nox_free_happy@2x.png"
+  },
+  {
+   "idiom": "universal",
+   "scale": "3x",
+   "filename": "ghost_nox_free_happy@3x.png"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

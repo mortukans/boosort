@@ -1,0 +1,529 @@
+{
+ "about": "Shared by AdPacerTests.swift and tools/crosscheck.mjs. '...Ago' is seconds before now; negative is in the future.",
+ "cases": [
+  {
+   "rule": "No ads before level 4 (level 1)",
+   "kind": "interstitial",
+   "expect": "goodwillLevels",
+   "trigger": "levelWon",
+   "level": 1,
+   "now": 1000000
+  },
+  {
+   "rule": "No ads before level 4 (level 2)",
+   "kind": "interstitial",
+   "expect": "goodwillLevels",
+   "trigger": "levelWon",
+   "level": 2,
+   "now": 1000000
+  },
+  {
+   "rule": "No ads before level 4 (level 3)",
+   "kind": "interstitial",
+   "expect": "goodwillLevels",
+   "trigger": "levelWon",
+   "level": 3,
+   "now": 1000000
+  },
+  {
+   "rule": "No ads before level 4, also after a fail",
+   "kind": "interstitial",
+   "expect": "goodwillLevels",
+   "trigger": "levelFailed",
+   "level": 3,
+   "now": 1000000
+  },
+  {
+   "rule": "From level 4 at level end",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 4,
+   "now": 1000000
+  },
+  {
+   "rule": "Also after a fail that was not revived",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelFailed",
+   "level": 4,
+   "now": 1000000
+  },
+  {
+   "rule": "A revived fail goes on without an ad",
+   "kind": "interstitial",
+   "expect": "levelContinues",
+   "trigger": "levelRevived",
+   "level": 20,
+   "now": 1000000
+  },
+  {
+   "rule": "Never mid-level",
+   "kind": "interstitial",
+   "expect": "midLevel",
+   "trigger": "midLevel",
+   "level": 50,
+   "now": 1000000
+  },
+  {
+   "rule": "Never on launch",
+   "kind": "interstitial",
+   "expect": "appLaunch",
+   "trigger": "appLaunch",
+   "level": 50,
+   "now": 1000000
+  },
+  {
+   "rule": "Level 4-14: 59 s after the last interstitial",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 4,
+   "now": 1000000,
+   "lastInterstitialAgo": 59
+  },
+  {
+   "rule": "Level 4-14: exactly 60 s",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 4,
+   "now": 1000000,
+   "lastInterstitialAgo": 60
+  },
+  {
+   "rule": "Level 14 still uses 60 s",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 14,
+   "now": 1000000,
+   "lastInterstitialAgo": 45
+  },
+  {
+   "rule": "Level 15 uses 40 s",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 15,
+   "now": 1000000,
+   "lastInterstitialAgo": 45
+  },
+  {
+   "rule": "Level 15: 39 s",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 15,
+   "now": 1000000,
+   "lastInterstitialAgo": 39
+  },
+  {
+   "rule": "Level 15: exactly 40 s",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 15,
+   "now": 1000000,
+   "lastInterstitialAgo": 40
+  },
+  {
+   "rule": "Level 200: 40 s",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 200,
+   "now": 1000000,
+   "lastInterstitialAgo": 41
+  },
+  {
+   "rule": "App-open ads count as full-screen ads",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 8,
+   "now": 1000000,
+   "lastAppOpenAgo": 30
+  },
+  {
+   "rule": "The newest full-screen ad counts",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 8,
+   "now": 1000000,
+   "lastInterstitialAgo": 500,
+   "lastAppOpenAgo": 10
+  },
+  {
+   "rule": "Never two in a row without play between",
+   "kind": "interstitial",
+   "expect": "twoInARow",
+   "trigger": "levelWon",
+   "level": 30,
+   "now": 1000000,
+   "lastInterstitialAgo": 300,
+   "played": false
+  },
+  {
+   "rule": "Not in a row once the player has played",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 30,
+   "now": 1000000,
+   "lastInterstitialAgo": 300,
+   "played": true
+  },
+  {
+   "rule": "No interstitial for 60 s after a rewarded ad",
+   "kind": "interstitial",
+   "expect": "afterRewarded",
+   "trigger": "levelWon",
+   "level": 8,
+   "now": 1000000,
+   "lastRewardedAgo": 59
+  },
+  {
+   "rule": "60 s after rewarded also from level 15",
+   "kind": "interstitial",
+   "expect": "afterRewarded",
+   "trigger": "levelWon",
+   "level": 40,
+   "now": 1000000,
+   "lastRewardedAgo": 50
+  },
+  {
+   "rule": "Exactly 60 s after a rewarded ad",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 40,
+   "now": 1000000,
+   "lastRewardedAgo": 60
+  },
+  {
+   "rule": "Rewarded then nothing played",
+   "kind": "interstitial",
+   "expect": "twoInARow",
+   "trigger": "levelWon",
+   "level": 40,
+   "now": 1000000,
+   "lastRewardedAgo": 90,
+   "played": false
+  },
+  {
+   "rule": "Pass: no interstitial",
+   "kind": "interstitial",
+   "expect": "pass",
+   "trigger": "levelWon",
+   "level": 30,
+   "now": 1000000,
+   "isPass": true
+  },
+  {
+   "rule": "Remove Ads: no interstitial",
+   "kind": "interstitial",
+   "expect": "removeAds",
+   "trigger": "levelWon",
+   "level": 30,
+   "now": 1000000,
+   "hasRemoveAds": true
+  },
+  {
+   "rule": "Both owned: reported as pass",
+   "kind": "interstitial",
+   "expect": "pass",
+   "trigger": "levelWon",
+   "level": 30,
+   "now": 1000000,
+   "isPass": true,
+   "hasRemoveAds": true
+  },
+  {
+   "rule": "Endless: at game over",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "endlessGameOver",
+   "level": 4,
+   "now": 1000000
+  },
+  {
+   "rule": "Endless: goodwill still counts",
+   "kind": "interstitial",
+   "expect": "goodwillLevels",
+   "trigger": "endlessGameOver",
+   "level": 3,
+   "now": 1000000
+  },
+  {
+   "rule": "Endless: never in the run",
+   "kind": "interstitial",
+   "expect": "midLevel",
+   "trigger": "midLevel",
+   "level": 30,
+   "now": 1000000
+  },
+  {
+   "rule": "Endless: same gap",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "endlessGameOver",
+   "level": 10,
+   "now": 1000000,
+   "lastInterstitialAgo": 20
+  },
+  {
+   "rule": "Clock set back: future time counts as too soon",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 8,
+   "now": 1000000,
+   "lastInterstitialAgo": -5000
+  },
+  {
+   "rule": "Remote: interstitials off",
+   "kind": "interstitial",
+   "expect": "disabledRemotely",
+   "trigger": "levelWon",
+   "level": 30,
+   "now": 1000000,
+   "rules": {
+    "interstitialsEnabled": false
+   }
+  },
+  {
+   "rule": "Remote: first ad level 7",
+   "kind": "interstitial",
+   "expect": "goodwillLevels",
+   "trigger": "levelWon",
+   "level": 6,
+   "now": 1000000,
+   "rules": {
+    "firstAdLevel": 7
+   }
+  },
+  {
+   "rule": "Remote: gap 90 s",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 8,
+   "now": 1000000,
+   "lastInterstitialAgo": 80,
+   "rules": {
+    "minGapSeconds": 90
+   }
+  },
+  {
+   "rule": "Remote: dense gap 120 s",
+   "kind": "interstitial",
+   "expect": "tooSoon",
+   "trigger": "levelWon",
+   "level": 20,
+   "now": 1000000,
+   "lastInterstitialAgo": 100,
+   "rules": {
+    "denseMinGapSeconds": 120
+   }
+  },
+  {
+   "rule": "Remote: rewarded gap 10 s",
+   "kind": "interstitial",
+   "expect": "show",
+   "trigger": "levelWon",
+   "level": 20,
+   "now": 1000000,
+   "lastRewardedAgo": 45,
+   "rules": {
+    "afterRewardedGapSeconds": 10
+   }
+  },
+  {
+   "rule": "App open: never on a cold launch",
+   "kind": "appOpen",
+   "expect": "appLaunch",
+   "away": null,
+   "day": 5,
+   "level": 10,
+   "now": 1000000
+  },
+  {
+   "rule": "App open: after 4 hours from day 2",
+   "kind": "appOpen",
+   "expect": "show",
+   "away": 14400,
+   "day": 2,
+   "level": 10,
+   "now": 1000000
+  },
+  {
+   "rule": "App open: just under 4 hours",
+   "kind": "appOpen",
+   "expect": "notAwayLongEnough",
+   "away": 14399,
+   "day": 2,
+   "level": 10,
+   "now": 1000000
+  },
+  {
+   "rule": "App open: not on day 1",
+   "kind": "appOpen",
+   "expect": "tooEarlyInLife",
+   "away": 20000,
+   "day": 1,
+   "level": 10,
+   "now": 1000000
+  },
+  {
+   "rule": "App open: not before level 4",
+   "kind": "appOpen",
+   "expect": "goodwillLevels",
+   "away": 20000,
+   "day": 3,
+   "level": 2,
+   "now": 1000000
+  },
+  {
+   "rule": "App open: pass",
+   "kind": "appOpen",
+   "expect": "pass",
+   "away": 20000,
+   "day": 3,
+   "level": 10,
+   "now": 1000000,
+   "isPass": true
+  },
+  {
+   "rule": "App open: Remove Ads",
+   "kind": "appOpen",
+   "expect": "removeAds",
+   "away": 20000,
+   "day": 3,
+   "level": 10,
+   "now": 1000000,
+   "hasRemoveAds": true
+  },
+  {
+   "rule": "App open: remote off",
+   "kind": "appOpen",
+   "expect": "disabledRemotely",
+   "away": 20000,
+   "day": 3,
+   "level": 10,
+   "now": 1000000,
+   "rules": {
+    "appOpenEnabled": false
+   }
+  },
+  {
+   "rule": "App open: never right after another ad",
+   "kind": "appOpen",
+   "expect": "twoInARow",
+   "away": 20000,
+   "day": 3,
+   "level": 10,
+   "now": 1000000,
+   "lastInterstitialAgo": 20000,
+   "played": false
+  },
+  {
+   "rule": "Banner: not on level 5",
+   "kind": "banner",
+   "expect": "belowBannerLevel",
+   "level": 5,
+   "now": 1000000
+  },
+  {
+   "rule": "Banner: from level 6",
+   "kind": "banner",
+   "expect": "show",
+   "level": 6,
+   "now": 1000000
+  },
+  {
+   "rule": "Banner: pass",
+   "kind": "banner",
+   "expect": "pass",
+   "level": 60,
+   "now": 1000000,
+   "isPass": true
+  },
+  {
+   "rule": "Banner: Remove Ads",
+   "kind": "banner",
+   "expect": "removeAds",
+   "level": 60,
+   "now": 1000000,
+   "hasRemoveAds": true
+  },
+  {
+   "rule": "Banner: remote off",
+   "kind": "banner",
+   "expect": "disabledRemotely",
+   "level": 60,
+   "now": 1000000,
+   "rules": {
+    "bannersEnabled": false
+   }
+  },
+  {
+   "rule": "Banner space is kept from level 1",
+   "kind": "bannerSpace",
+   "expect": "show"
+  },
+  {
+   "rule": "No banner space with the pass",
+   "kind": "bannerSpace",
+   "expect": "hidden",
+   "isPass": true
+  },
+  {
+   "rule": "No banner space with Remove Ads",
+   "kind": "bannerSpace",
+   "expect": "hidden",
+   "hasRemoveAds": true
+  },
+  {
+   "rule": "Rewarded: always by choice, also before level 4",
+   "kind": "rewarded",
+   "expect": "show"
+  },
+  {
+   "rule": "Rewarded: pass holders keep them",
+   "kind": "rewarded",
+   "expect": "show",
+   "isPass": true
+  },
+  {
+   "rule": "Rewarded: remote off",
+   "kind": "rewarded",
+   "expect": "disabledRemotely",
+   "rules": {
+    "rewardedEnabled": false
+   }
+  },
+  {
+   "rule": "Endless continue: first time",
+   "kind": "endlessContinue",
+   "expect": "show",
+   "used": 0
+  },
+  {
+   "rule": "Endless continue: only once per run",
+   "kind": "endlessContinue",
+   "expect": "continueLimit",
+   "used": 1
+  },
+  {
+   "rule": "Endless continue: remote allows two",
+   "kind": "endlessContinue",
+   "expect": "show",
+   "used": 1,
+   "rules": {
+    "endlessContinuesPerRun": 2
+   }
+  }
+ ]
+}

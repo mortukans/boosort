@@ -1,0 +1,9 @@
+app/*.xcodeproj
+app/build/
+app/Generated/
+DerivedData/
+.DS_Store
+*.ipa
+.secrets/
+node_modules/
+package/
