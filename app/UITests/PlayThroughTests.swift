@@ -14,7 +14,7 @@ final class PlayThroughTests: XCTestCase {
     /// A new player: splash, guided level 1, level 2, then level 3 with the app closed in the middle.
     func test1_NewPlayerWinsAndResumes() {
         launch([])
-        text("Tap to wake the ghosts").firstMatch.tap()
+        text("Tap to wake the ghosts").tap()
 
         waitForBoard(jars: 3)
         assertBoardIsDrawn("level-1-start")
@@ -33,8 +33,8 @@ final class PlayThroughTests: XCTestCase {
         app.terminate()
 
         launch([])
-        text("Tap to wake the ghosts").firstMatch.tap()
-        let play = text("Play level 3").firstMatch
+        text("Tap to wake the ghosts").tap()
+        let play = text("Play level 3")
         XCTAssertTrue(play.waitForExistence(timeout: 15), "Home offers level 3")
         play.tap()
         waitForBoard(jars: 5)
@@ -101,8 +101,8 @@ final class PlayThroughTests: XCTestCase {
         app.launch()
     }
 
-    private func text(_ label: String) -> XCUIElementQuery {
-        return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+    private func text(_ label: String) -> XCUIElement {
+        return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
     private func jar(_ index: Int) -> XCUIElement {

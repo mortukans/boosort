@@ -334,7 +334,6 @@ struct BooPlayRun: View {
                     tap { openPause() }
                 }
                 Spacer()
-                coinPill
                 if session.mode != .endless {
                     BPIconButton(systemName: "arrow.counterclockwise", imageName: nil, label: L("btn.restart")) {
                         tap { restartFromBar() }
@@ -369,23 +368,6 @@ struct BooPlayRun: View {
                 .font(theme.font(.bodyBold, size: 15))
                 .foregroundStyle(theme.color(.textSoft))
         }
-    }
-
-    private var coinPill: some View {
-        HStack(spacing: 4) {
-            Image("icon_coin")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-            Text("\(economy.coins)")
-                .font(theme.font(.display, size: 15))
-                .foregroundStyle(theme.color(.text))
-                .monospacedDigit()
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 34)
-        .background(Capsule().fill(Color.black.opacity(0.28)))
-        .accessibilityElement(children: .combine)
     }
 
     /// 17: wax bar under the header.
