@@ -32,9 +32,11 @@ struct MoneyBackground: View {
     var body: some View {
         ZStack {
             theme.moneyColor("colors.night", Color(red: 0.08, green: 0.04, blue: 0.21))
-            Image(image)
-                .resizable()
-                .scaledToFill()
+            // overlay + clipped: a scaledToFill picture must not grow the layout past the screen
+            // (it pushed the Shop top bar under the Dynamic Island).
+            Color.clear
+                .overlay(Image(image).resizable().scaledToFill())
+                .clipped()
             theme.moneyColor("colors.nightDeep", Color.black).opacity(shade)
         }
         .ignoresSafeArea()
