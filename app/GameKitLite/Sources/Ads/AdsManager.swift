@@ -7,17 +7,32 @@ enum FullScreenAdKind: String, CaseIterable {
 }
 
 /// Every place a rewarded ad may be offered. The button must always say what the player gets.
+/// Boo Sort's nine places (MONETIZATION.md section 2):
+///   jammed: 1 extra jar, play on .......... .revive          (once per level)
+///   hint empty: 1 hint .................... .hint
+///   extra jar empty: 1 extra jar .......... .booster  (alias .extraJar)
+///   undo empty: 3 undos in this level ..... .undo
+///   win panel: double coins ............... .doubleCoins     (once per win)
+///   daily gift: 60 coins, not 30 .......... .dailyGiftDouble (once a day)
+///   shop: 40 free coins ................... .freeCoins       (5 a day: Economy.freeCoinsLeft)
+///   jar style: play one level with it ..... .skinTryOut      (one time ever)
+///   candle out: 12 more moves ............. .endlessContinue (once per run: AdDirector.canOfferEndlessContinue)
 enum RewardedPlacement: String {
     case revive
     case endlessContinue = "endless_continue"
     case hint
     case booster
+    case undo
     case doubleCoins = "double_coins"
     case dailyGiftDouble = "daily_gift_x2"
+    case freeCoins = "free_coins"
     case skinTryOut = "skin_try_out"
+
+    /// The "extra jar empty" place has the kit name `booster`.
+    static let extraJar: RewardedPlacement = .booster
 }
 
-enum RewardedOutcome {
+enum RewardedOutcome: Equatable {
     case earned
     /// Closed before the reward was due: give nothing.
     case closedEarly

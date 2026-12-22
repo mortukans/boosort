@@ -4,67 +4,127 @@ import UIKit
 
 @MainActor
 protocol BooBoardDelegate: AnyObject {
-    func boardDidMove(_ move: BooMove, events: [BooEvent])
+    /// A jar was picked up (the coach of level 1 counts this as a step).
+    func boardDidSelect(_ jar: Int)
+    /// A move was accepted. `landing`: seconds until the last ghost of it has landed.
+    func boardDidMove(_ move: BooMove, events: [BooEvent], landing: TimeInterval)
+    /// The big ghost of a family reached the counter row.
     func boardDidFree(color: Int, freed: Int, families: Int)
     func boardDidWin(moves: Int)
     func boardIsStuck()
     func boardRefused(_ reason: BooBoardScene.Refusal)
-    func boardPlay(_ sound: SoundName, volume: Float)
-    func boardHaptic(_ kind: BooBoardScene.Tap)
+    func boardFeel(_ event: BooFeel)
 }
 
-/// The play field. The rules state changes at touch time and the sprites catch up, so a flight never blocks the player.
-/// Every open spot is marked PORT: with the function in the prototype that shows how it should look.
+/// The play field: board.js Board in SpriteKit.
+/// The rules state changes at touch time and the sprites catch up, so a flight never blocks the player: a ghost
+/// that is still in the air belongs to its new jar already and can be sent on.
 @MainActor
 final class BooBoardScene: SKScene {
     enum Refusal: Equatable {
         case locked(family: Int), lid, crystal(family: Int), wrongFamily
     }
 
-    enum Tap {
-        case select, light, medium, warning
-    }
-
     weak var output: BooBoardDelegate?
-    /// iOS Reduce Motion or the game's own "Less motion" switch.
-    var isCalm = false
-    /// During level 1 only this jar answers. Nil means free play.
+    /// iOS Reduce Motion or the game's own "Less motion" switch: no spiral, flights 240 ms, a third of the particles.
+    var isCalm = false {
+        didSet {
+            fx.isCalm = isCalm
+            jars.forEach { $0.isCalm = isCalm }
+            ghosts.joined().forEach { $0.isCalm = isCalm }
+        }
+    }
+    /// "Shape helper": a white shape on every ghost.
+    var showsHelper = false {
+        didSet { ghosts.joined().forEach { $0.helper = showsHelper } }
+    }
+    /// Level 1: only this jar answers. Nil means free play.
     var guidedJar: Int?
+    /// Level 1: the pointing hand over this jar.
+    var handJar: Int? {
+        didSet { coachHand.isHidden = handJar == nil }
+    }
+    /// The twist card's live mini board: no touches, no counter row, no intro, no sounds.
+    let isDemo: Bool
 
     private(set) var state: BooState
-    private(set) var history: [BooState] = []
+    private(set) var history: [BooState]
     private(set) var selected: Int?
     private(set) var isOver = false
-    private let families: Int
-    private let jarStyle: String
+    /// The families of this board in the order they join the game (the counter row).
+    let families: [Int]
+    /// Which family lights each finished jar, so a restored board shows the same lanterns.
+    private(set) var lanternColors: [Int: Int] = [:]
 
+    private let jarStyle: String
+    private let shelfName: String
     private var layout: BoardLayout
     private var jars: [JarNode] = []
     private var ghosts: [[GhostNode]] = []
+    private var melting: [Int: [GhostNode]] = [:]
+    private var flyers: [GhostNode] = []
     private var shelves: [SKSpriteNode] = []
-    private let shelfName: String
+    private let fx = BoardFX()
     private var combo = 0
     private var touchStart: Int?
-    private var stuckCheck: DispatchWorkItem?
     /// The second tap of a double tap on Next must not reach the board.
     private var openedAt: TimeInterval = 0
     private let deafTime: TimeInterval = 0.38
+    private var selectedAt: TimeInterval = 0
+    private var lastTick: TimeInterval = 0
+    private var snoreAt: TimeInterval = 0
+    private var introStart: TimeInterval?
+    private var bornAt: [Int: TimeInterval] = [:]
 
-    init(size: CGSize, level: BooLevel, restored: BooState?, jarStyle: String, room: String) {
+    // Counter row (track() in board.js).
+    private let counterLayer = SKNode()
+    private var counterHolders: [Int: SKNode] = [:]
+    private var counterLit: [Int: SKSpriteNode] = [:]
+    private var counterGlow: [Int: SKSpriteNode] = [:]
+    private var counterFace: [Int: SKSpriteNode] = [:]
+    private var litColors: Set<Int> = []
+
+    // Hint (drawHint() in board.js) and the coach hand.
+    private var hintMove: BooMove?
+    private var hintStart: TimeInterval = 0
+    private var hintOutlines: [SKShapeNode] = []
+    private var hintDots: [SKSpriteNode] = []
+    private let hintHand = SKSpriteNode(texture: BooArt.shared.image("hand"))
+    private let coachHand = SKSpriteNode(texture: BooArt.shared.image("hand"))
+
+    init(size: CGSize, level: BooLevel, restored: BooState?, history: [BooState] = [], lanterns: [Int: Int] = [:],
+         jarStyle: String, room: String, demo: Bool = false) {
         let start = restored ?? BooState(level: level)
         state = start
-        families = level.families.count
+        self.history = restored == nil ? [] : history
+        families = level.families
+        isDemo = demo
         self.jarStyle = jarStyle
         shelfName = "shelf_\(room)"
-        layout = BoardLayout(size: size, caps: start.jars.map { $0.cap })
+        layout = BoardLayout(size: size, caps: start.jars.map { $0.cap }, top: demo ? 22 : 40)
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = .clear
+        lanternColors = BooBoardScene.lanterns(for: start, known: lanterns)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("BooBoardScene is only made in code")
+    }
+
+    /// Finished jars of a restored board get their family back; unknown ones take the freed families in order.
+    private static func lanterns(for state: BooState, known: [Int: Int]) -> [Int: Int] {
+        var result: [Int: Int] = [:]
+        var left = state.freed.filter { color in !known.values.contains(color) }
+        for (j, jar) in state.jars.enumerated() where jar.done {
+            if let color = known[j], state.freed.contains(color) {
+                result[j] = color
+            } else if !left.isEmpty {
+                result[j] = left.removeFirst()
+            }
+        }
+        return result
     }
 
     override func didMove(to view: SKView) {
@@ -84,65 +144,191 @@ final class BooBoardScene: SKScene {
     // MARK: Building
 
     private func build() {
-        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap })
+        GhostTextures.shared.preload(families: families) {}
+        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap }, top: isDemo ? 22 : 40)
         guard !layout.slots.isEmpty else { return }
-        for jar in state.jars {
-            let node = JarNode(jar: jar, style: jarStyle, width: layout.w)
+        fx.w = layout.w
+        fx.isCalm = isCalm
+        addChild(fx.layer)
+        counterLayer.zPosition = 85
+        addChild(counterLayer)
+        for (j, jar) in state.jars.enumerated() {
+            let node = JarNode(jar: jar, style: jarStyle, width: layout.w, index: j)
+            node.isCalm = isCalm
             node.add(to: self)
             jars.append(node)
-            let row = jar.g.map { GhostNode(ghost: $0, width: layout.w) }
-            row.forEach { addChild($0) }
+            let row = jar.g.map { makeGhost($0) }
             ghosts.append(row)
         }
+        buildHint()
         relayout(animated: false)
-        playIntro()
+        for (j, color) in lanternColors {
+            guard let family = GhostFamily(rawValue: color), jars.indices.contains(j) else { continue }
+            jars[j].lightNow(color: family.glow)
+        }
+        for color in state.freed { lightCounter(color, animated: false) }
+        snoreAt = CACurrentMediaTime() + 13
+        if !isDemo {
+            introStart = CACurrentMediaTime() + 0.06
+            stepIntro(now: CACurrentMediaTime())
+        }
+    }
+
+    private func makeGhost(_ value: Ghost) -> GhostNode {
+        let ghost = GhostNode(ghost: value, width: layout.w)
+        ghost.isCalm = isCalm
+        ghost.helper = showsHelper
+        addChild(ghost)
+        return ghost
+    }
+
+    private func buildHint() {
+        for color in [UIColor(rgb: 0xFFD45A), UIColor(rgb: 0x6FF7F0)] {
+            let outline = SKShapeNode()
+            outline.strokeColor = color
+            outline.lineWidth = 3.5
+            outline.fillColor = .clear
+            outline.zPosition = 80
+            outline.isHidden = true
+            addChild(outline)
+            hintOutlines.append(outline)
+        }
+        for _ in 1..<14 {
+            let dot = SKSpriteNode(texture: BooArt.shared.dot)
+            dot.size = CGSize(width: 6.5, height: 6.5)
+            dot.zPosition = 80
+            dot.isHidden = true
+            addChild(dot)
+            hintDots.append(dot)
+        }
+        for hand in [hintHand, coachHand] {
+            hand.anchorPoint = CGPoint(x: 0.3, y: 0.94)
+            hand.zPosition = 82
+            hand.isHidden = true
+            addChild(hand)
+        }
+        hintHand.size = CGSize(width: 46, height: 46)
+        coachHand.size = CGSize(width: 57.5, height: 57.5)
     }
 
     private func relayout(animated: Bool) {
-        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap })
+        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap }, top: isDemo ? 22 : 40)
         guard layout.slots.count == jars.count else { return }
+        fx.w = layout.w
         shelves.forEach { $0.removeFromParent() }
-        shelves = layout.shelves.map { shelf in
-            let node = SKSpriteNode(imageNamed: shelfName)
+        shelves = layout.shelves.map { (shelf: BoardLayout.Shelf) -> SKSpriteNode in
+            let node = SKSpriteNode(texture: BooArt.shared.image(self.shelfName))
+            // 9-slice: 60 px ends of the 1200 px plank. The anchor is the top of the plank, where the jars stand.
             node.centerRect = CGRect(x: 0.05, y: 0, width: 0.9, height: 1)
-            node.size = CGSize(width: shelf.width, height: layout.shelfHeight * 2.4)
-            node.position = CGPoint(x: shelf.center.x, y: shelf.center.y - layout.shelfHeight * 0.3)
+            node.anchorPoint = CGPoint(x: 0.5, y: 0.87)
+            node.size = CGSize(width: shelf.width, height: self.layout.shelfHeight * 2.4)
+            node.position = CGPoint(x: shelf.center.x, y: shelf.top)
             node.zPosition = 0
-            addChild(node)
+            self.addChild(node)
             return node
         }
         for (j, node) in jars.enumerated() {
-            node.place(layout.slots[j], jar: state.jars[j], width: layout.w)
+            node.place(layout.slots[j], jar: state.jars[j], width: layout.w, animated: animated)
             for (i, ghost) in ghosts[j].enumerated() {
                 ghost.resize(to: layout.w)
+                if ghost.isFlying { continue }
                 ghost.zPosition = depth(of: i)
                 let target = layout.ghostPosition(jar: j, index: i)
                 if animated {
                     ghost.run(.move(to: target, duration: 0.32).eased(.easeOut), withKey: "place")
                 } else {
+                    ghost.removeAction(forKey: "place")
                     ghost.position = target
+                }
+            }
+            refreshGlows(j)
+        }
+        if let jar = selected { applySelectionPose(jar) }
+        buildCounter()
+        if let move = hintMove { placeHint(move) }
+    }
+
+    /// The top slot is drawn first, so a hat covers the ghost above it. Ghosts 26 to 30.
+    private func depth(of index: Int) -> CGFloat {
+        return 30 - CGFloat(min(4, index))
+    }
+
+    /// intro() of board.js: jars drop in, 420 ms each, 45 ms apart, back out, fading in during the first half.
+    private func stepIntro(now: TimeInterval) {
+        guard let start = introStart else { return }
+        var done = true
+        let w = layout.w
+        for (i, jar) in jars.enumerated() {
+            let q = Ease.clamp(CGFloat((now - start - Double(i) * 0.045) / 0.42), 0, 1)
+            if q < 1 { done = false }
+            let drop = (1 - Ease.back(q)) * w * 1.1
+            jar.offset = CGPoint(x: 0, y: drop)
+            jar.setAppearance(alpha: min(1, q * 2), scale: 1)
+            for (k, ghost) in ghosts[i].enumerated() where ghost.action(forKey: "place") == nil && !ghost.isFlying {
+                let p = layout.ghostPosition(jar: i, index: k)
+                ghost.position = CGPoint(x: p.x, y: p.y + drop)
+                ghost.alpha = min(1, q * 2)
+            }
+        }
+        if done {
+            introStart = nil
+            for (i, jar) in jars.enumerated() {
+                jar.offset = .zero
+                for (k, ghost) in ghosts[i].enumerated() where ghost.action(forKey: "place") == nil && !ghost.isFlying {
+                    ghost.position = layout.ghostPosition(jar: i, index: k)
+                    ghost.alpha = 1
                 }
             }
         }
     }
 
-    /// The top slot is drawn first, so a hat covers the ghost above it.
-    private func depth(of index: Int) -> CGFloat {
-        return 30 - CGFloat(index)
-    }
+    // MARK: Frame
 
-    private func playIntro() {
-        guard !isCalm else { return }
-        // PORT: jars drop in one after the other, 420 ms each, 45 ms apart, back out. See intro() in board.js.
-        for (j, row) in ghosts.enumerated() {
-            for (i, ghost) in row.enumerated() {
-                ghost.setScale(0.01)
-                let pop = SKAction.sequence([
-                    .wait(forDuration: 0.045 * Double(j) + 0.04 * Double(i) + 0.1),
-                    .scale(to: 1.12, duration: 0.18).eased(.easeOut),
-                    .scale(to: 1, duration: 0.10).eased(.easeInEaseOut)
-                ])
-                ghost.run(pop)
+    override func update(_ currentTime: TimeInterval) {
+        let now = currentTime
+        let dt = lastTick == 0 ? CGFloat(1.0 / 60.0) : CGFloat(min(0.05, max(0, now - lastTick)))
+        lastTick = now
+        if introStart != nil { stepIntro(now: now) }
+        if !bornAt.isEmpty {
+            for (j, start) in bornAt where jars.indices.contains(j) {
+                let q = Ease.clamp(CGFloat((now - start) / 0.38), 0, 1)
+                jars[j].setAppearance(alpha: 1, scale: q >= 1 ? 1 : max(0.01, Ease.back(q)))
+                if q >= 1 { bornAt[j] = nil }
+            }
+        }
+        for row in ghosts {
+            for ghost in row { ghost.tick(now: now) }
+        }
+        for jar in jars { jar.tick(now: now) }
+
+        // Light ribbon and star dust behind everything in flight.
+        let w = layout.w
+        for ghost in flyers where ghost.leavesTrail && ghost.parent != nil {
+            let isBig = ghost.trailScale != 1
+            let point = isBig ? ghost.position : CGPoint(x: ghost.position.x, y: ghost.position.y - w * 0.16)
+            if let last = ghost.trailLast {
+                fx.ribbon(from: last, to: point, color: ghost.family.glow, scale: ghost.trailScale, now: now)
+            }
+            ghost.trailLast = point
+            if !isBig, now - ghost.dustAt > 0.055 {
+                ghost.dustAt = now
+                fx.dust(at: ghost.position, color: ghost.family.glow)
+            }
+        }
+        fx.update(now: now, dt: dt)
+        if let move = hintMove { stepHint(move, now: now) }
+        if let jar = handJar, layout.slots.indices.contains(jar), !isOver {
+            let slot = layout.slots[jar]
+            let bob = isCalm ? 0 : abs(CGFloat(sin(now / 0.3))) * 9
+            coachHand.isHidden = false
+            coachHand.position = CGPoint(x: slot.foot.x + w * 0.06, y: slot.foot.y + slot.height * 0.52 - bob)
+        } else {
+            coachHand.isHidden = true
+        }
+        if now > snoreAt {
+            snoreAt = now + 13
+            if !isOver, !isDemo, state.jars.contains(where: { jar in jar.g.contains { $0 & BooEngine.asleep != 0 } }) {
+                output?.boardFeel(.snore)
             }
         }
     }
@@ -150,7 +336,7 @@ final class BooBoardScene: SKScene {
     // MARK: Touch
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !isOver, CACurrentMediaTime() - openedAt > deafTime, let touch = touches.first else { return }
+        guard !isDemo, CACurrentMediaTime() - openedAt > deafTime, let touch = touches.first else { return }
         touchStart = layout.jar(at: touch.location(in: self))
         tap(touchStart)
     }
@@ -158,7 +344,7 @@ final class BooBoardScene: SKScene {
     /// Dragging: press on one jar, lift on another.
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         defer { touchStart = nil }
-        guard !isOver, let start = touchStart, selected == start, let touch = touches.first,
+        guard !isDemo, !isOver, let start = touchStart, selected == start, let touch = touches.first,
               let end = layout.jar(at: touch.location(in: self)), end != start,
               BooEngine.canPour(state, start, end) else { return }
         tap(end)
@@ -168,65 +354,128 @@ final class BooBoardScene: SKScene {
         touchStart = nil
     }
 
-    /// Public so UI tests and VoiceOver actions can use it.
+    /// tap() of board.js. Public so VoiceOver actions and UI tests can use it.
     func tap(_ jar: Int?) {
-        guard !isOver else { return }
-        guard let jar = jar else {
-            putDown()
+        guard let j = jar, !isOver, state.jars.indices.contains(j) else {
+            if selected != nil { putDown(quiet: false) }
             return
         }
-        if let guide = guidedJar, guide != jar { return }
+        if let guide = guidedJar, guide != j {
+            if jars.indices.contains(guide) { jars[guide].pulse() }
+            return
+        }
+        let target = state.jars[j]
         guard let from = selected else {
-            startSelection(jar)
+            if target.done { return }
+            if target.type == .lock {
+                refuse(j, .locked(family: target.key))
+                return
+            }
+            if target.g.isEmpty {
+                jars[j].pulse()
+                return
+            }
+            select(j)
             return
         }
-        if from == jar {
-            if BooEngine.canSwap(state.jars[jar]) { perform(BooMove(jar, jar)) } else { putDown() }
-        } else if BooEngine.canPour(state, from, jar) {
-            perform(BooMove(from, jar))
+        if from == j {
+            if BooEngine.canSwap(target) { perform(BooMove(j, j)) } else { putDown(quiet: false) }
+        } else if BooEngine.canPour(state, from, j) {
+            perform(BooMove(from, j))
         } else {
-            refuseTarget(jar, from: from)
+            refuseTarget(j, from: from)
         }
     }
 
-    private func startSelection(_ jar: Int) {
-        let target = state.jars[jar]
-        if target.done || (target.g.isEmpty && target.type != .lock) { return }
-        if target.type == .lock {
-            refuse(jar, .locked(family: target.key))
-            return
-        }
+    private func select(_ jar: Int) {
         selected = jar
-        output?.boardPlay(SoundName("boo_soft"), volume: 0.25)
-        output?.boardHaptic(.select)
-        let run = BooEngine.topRun(target)
-        for k in 0..<run {
-            let ghost = ghosts[jar][ghosts[jar].count - 1 - k]
+        selectedAt = CACurrentMediaTime()
+        clearHint()
+        output?.boardFeel(.select)
+        let run = BooEngine.topRun(state.jars[jar])
+        let row = ghosts[jar]
+        for k in 0..<min(run, row.count) {
+            let ghost = row[row.count - 1 - k]
+            ghost.show("wow", for: 0.42)
             if k > 0 { ghost.squash(0.12) }
         }
-        if let top = ghosts[jar].last, !top.isFlying {
-            top.zPosition = 60
-            let up = SKAction.move(to: layout.mouth(jar), duration: 0.17).eased(.easeOut)
-            let bob = SKAction.sequence([
-                .moveBy(x: 0, y: layout.w * 0.05, duration: 0.8).eased(.easeInEaseOut),
-                .moveBy(x: 0, y: -layout.w * 0.05, duration: 0.8).eased(.easeInEaseOut)
-            ])
-            top.run(.sequence([up, .repeatForever(bob)]), withKey: "place")
+        applySelectionPose(jar)
+        output?.boardDidSelect(jar)
+    }
+
+    /// The top ghost hovers above the rim (back out 170 ms, then a 5% W bob), the rest of its run hops and looks up.
+    /// A ghost that is still landing joins in when it lands.
+    private func applySelectionPose(_ jar: Int) {
+        guard selected == jar, ghosts.indices.contains(jar) else { return }
+        let row = ghosts[jar]
+        let n = row.count
+        let run = min(n, BooEngine.topRun(state.jars[jar]))
+        let start = selectedAt
+        let calm = isCalm
+        let w = layout.w
+        for k in 0..<run {
+            let index = n - 1 - k
+            let ghost = row[index]
+            if ghost.isFlying { continue }
+            let rest = layout.ghostPosition(jar: jar, index: index)
+            if k == 0 {
+                let hover = layout.mouth(jar).y - w * 0.02
+                ghost.zPosition = 60
+                ghost.setGlow(.selected)
+                ghost.run(.customAction(withDuration: 36_000) { node, _ in
+                    let e = CGFloat(CACurrentMediaTime() - start)
+                    let t = Ease.clamp(e / 0.17, 0, 1)
+                    let bob = calm ? 0 : sin(e / 0.26) * w * 0.05 * t
+                    node.position = CGPoint(x: rest.x, y: Ease.lerp(rest.y, hover, Ease.back(t)) + bob)
+                }, withKey: "place")
+            } else {
+                let lift = CGFloat(run - k)
+                let phase = CGFloat(k)
+                ghost.run(.customAction(withDuration: 36_000) { node, _ in
+                    let e = CGFloat(CACurrentMediaTime() - start)
+                    let t = Ease.clamp(e / 0.17, 0, 1)
+                    let hop = calm ? 0 : abs(sin(e / 0.22 + phase)) * w * 0.03
+                    node.position = CGPoint(x: rest.x, y: rest.y + w * 0.10 * Ease.back(t) * lift + hop)
+                }, withKey: "place")
+            }
         }
     }
 
-    private func putDown() {
+    private func putDown(quiet: Bool) {
         guard let jar = selected else { return }
         selected = nil
-        guard let top = ghosts[jar].last, !top.isFlying else { return }
-        let index = ghosts[jar].count - 1
-        let down = SKAction.move(to: layout.ghostPosition(jar: jar, index: index), duration: 0.16).eased(.easeOut)
-        top.run(.sequence([down, .run { [weak self, weak top] in
-            guard let self = self else { return }
-            top?.zPosition = self.depth(of: index)
-            top?.squash(0.14)
-        }]), withKey: "place")
-        output?.boardPlay(.button, volume: 0.4)
+        let row = ghosts[jar]
+        let n = row.count
+        let run = min(n, BooEngine.topRun(state.jars[jar]))
+        for k in 0..<run {
+            let index = n - 1 - k
+            let ghost = row[index]
+            if ghost.isFlying { continue }
+            let target = layout.ghostPosition(jar: jar, index: index)
+            if k == 0 {
+                let z = depth(of: index)
+                ghost.run(.sequence([
+                    .move(to: target, duration: 0.16).eased(.easeOut),
+                    .run { [weak ghost] in
+                        ghost?.zPosition = z
+                        ghost?.setGlow(.band)
+                        ghost?.squash(0.14)
+                    }
+                ]), withKey: "place")
+            } else {
+                ghost.run(.move(to: target, duration: 0.12).eased(.easeOut), withKey: "place")
+            }
+        }
+        if !quiet { output?.boardFeel(.land) }
+    }
+
+    /// Every resting ghost of a jar back to its slot (120 ms).
+    private func settle(_ jar: Int) {
+        guard ghosts.indices.contains(jar) else { return }
+        for (i, ghost) in ghosts[jar].enumerated() where !ghost.isFlying && ghost.action(forKey: "place") != nil {
+            ghost.zPosition = depth(of: i)
+            ghost.run(.move(to: layout.ghostPosition(jar: jar, index: i), duration: 0.12).eased(.easeOut), withKey: "place")
+        }
     }
 
     private func refuseTarget(_ jar: Int, from: Int) {
@@ -238,8 +487,8 @@ final class BooBoardScene: SKScene {
             refuse(jar, .crystal(family: target.key))
         } else if BooEngine.canLeave(target) {
             // The second jar has its own ghosts: the player changed their mind.
-            putDown()
-            startSelection(jar)
+            putDown(quiet: true)
+            select(jar)
         } else if target.type == .lock {
             refuse(jar, .locked(family: target.key))
         } else {
@@ -250,330 +499,708 @@ final class BooBoardScene: SKScene {
     private func refuse(_ jar: Int, _ reason: Refusal) {
         jars[jar].shake()
         ghosts[jar].forEach { $0.show("worried", for: 0.5) }
-        output?.boardPlay(.popup, volume: 0.6)
-        output?.boardHaptic(.warning)
+        output?.boardFeel(.refused)
         output?.boardRefused(reason)
     }
 
     // MARK: Moves
 
+    /// Public for VoiceOver and tests: plays one allowed move as if it was tapped.
+    @discardableResult
+    func play(_ move: BooMove) -> Bool {
+        guard !isOver, BooEngine.canPour(state, move.from, move.to) else { return false }
+        if selected != nil { putDown(quiet: true) }
+        perform(move)
+        return true
+    }
+
     private func perform(_ move: BooMove) {
         guard let result = BooEngine.apply(state, move) else { return }
+        // The rest of a hopping run goes back to rest; the ghosts that leave take over from where they are.
+        if let jar = selected { settle(jar) }
         history.append(state)
         state = result.state
         selected = nil
-        var landing: TimeInterval = 0
+        clearHint()
+        var end: TimeInterval = 0
         for event in result.events {
             switch event {
             case .pour(let from, let to, let count):
-                landing = pour(from: from, to: to, count: count)
+                end = max(end, pour(from: from, to: to, count: count))
             case .swap(let jar):
                 swapTop(jar)
-                landing = 0.38
+                end = max(end, 0.38)
+                combo = 0
             case .wake(let jar, let slots):
-                let delay = jar == move.to && move.from != move.to ? landing : 0.15
-                wake(jar, slots, after: delay)
+                let base = jar == move.to && move.from != move.to ? end : 0.15
+                for (i, slot) in slots.enumerated() where ghosts[jar].indices.contains(slot) {
+                    scheduleWake(ghosts[jar][slot], after: base + Double(i) * 0.11)
+                }
             case .free(let jar, let color):
-                setFree(jar, color: color, after: landing)
+                free(jar, color: color, after: end)
             case .unlock(let jar, _):
-                unlock(jar, after: landing + 0.9)
+                scheduleUnlock(jar, after: end + 0.9)
             }
         }
-        output?.boardDidMove(move, events: result.events)
-        judge(after: landing)
+        refreshGlows(move.from)
+        refreshGlows(move.to)
+        output?.boardDidMove(move, events: result.events, landing: end)
+        judge(after: end)
     }
 
-    /// Leave 120 ms, spiral flight 330 ms + 0.22 ms per point, dive 130 ms. The next ghost starts 60 ms later.
+    /// Leave 120 ms, spiral flight 330 ms + 0.22 ms per point, dive 130 to 184 ms. The next ghost starts 60 ms later.
     private func pour(from: Int, to: Int, count: Int) -> TimeInterval {
-        let joins = !ghosts[to].isEmpty
+        let joins = ghosts[to].count > 0
         combo = joins ? combo + 1 : 0
-        output?.boardPlay(SoundName("ghost_swirl"), volume: 0.7)
-        output?.boardHaptic(.light)
-        let start = layout.mouth(from)
-        let end = layout.mouth(to)
-        let distance = hypot(end.x - start.x, end.y - start.y)
-        let flight = isCalm ? 0.24 : 0.33 + Double(distance) * 0.00022
-        let direction: CGFloat = end.x >= start.x ? 1 : -1
+        output?.boardFeel(.pour(step: min(6, combo)))
+        let a = layout.slots[from].foot
+        let b = layout.slots[to].foot
+        let distance = hypot(b.x - a.x, b.y - a.y)
+        let fly = isCalm ? 0.24 : 0.33 + Double(distance) * 0.00022
+        let sideways = b.x - a.x
         var last: TimeInterval = 0
+        var topColor = UIColor.white
 
         for k in 0..<count {
             guard let ghost = ghosts[from].popLast() else { break }
             ghosts[to].append(ghost)
             let index = ghosts[to].count - 1
-            let target = layout.ghostPosition(jar: to, index: index)
-            let isHovering = ghost.position.y > layout.slots[from].foot.y + layout.slots[from].height + layout.w * 0.1
-            let rise = isHovering ? 0.001 : 0.12
-            let dive = 0.13 + Double(3 - min(3, index)) * 0.018
+            let direction: CGFloat = sideways > 0.5 ? 1 : (sideways < -0.5 ? -1 : (k % 2 == 1 ? 1 : -1))
             let wait = Double(k) * 0.06
-            ghost.isFlying = true
-            ghost.zPosition = 60 + CGFloat(count - k)
-            let steps: [SKAction] = [
-                .wait(forDuration: wait),
-                .run { [weak ghost] in ghost?.stretch(x: 0.8, y: 1.2) },
-                .move(to: start, duration: rise).eased(.easeOut),
-                .run { [weak ghost] in
-                    ghost?.stretch(x: 1, y: 1)
-                    ghost?.setPose(.free)
-                    ghost?.show("happy", for: flight + 0.4)
-                },
-                flightAction(from: start, to: end, duration: flight, direction: direction, phase: CGFloat(k) * 1.25),
-                .run { [weak self, weak ghost] in
-                    guard let self = self else { return }
-                    ghost?.setPose(.stack)
-                    ghost?.zRotation = 0
-                    ghost?.stretch(x: 0.8, y: 1.2)
-                    // Behind the front glass from here on.
-                    ghost?.zPosition = self.depth(of: index)
-                },
-                .move(to: target, duration: dive).eased(.easeIn),
-                .run { [weak self, weak ghost] in self?.landed(ghost, jar: to, index: index) }
-            ]
-            ghost.run(.sequence(steps), withKey: "place")
-            last = max(last, wait + rise + flight + dive)
+            // A ghost that already hovers above its rim leaves at once; one that is still flying somewhere is led back.
+            let mouth = layout.mouth(from)
+            let aboveRim = ghost.position.y > layout.slots[from].foot.y + layout.slots[from].height + layout.w * 0.1
+            let near = hypot(ghost.position.x - mouth.x, ghost.position.y - mouth.y) < layout.w
+            let rise = aboveRim && near ? 0.001 : 0.12
+            let dive = 0.13 + Double(3 - min(3, index)) * 0.018
+            last = max(last, wait + rise + fly + dive)
+            topColor = ghost.family.glow
+            launch(ghost, from: from, to: to, index: index, order: k, count: count, wait: wait,
+                   rise: rise, fly: fly, dive: dive, direction: direction)
+        }
+        for ghost in ghosts[to].suffix(count) { ghost.show("happy", for: last + 0.26) }
+        if combo >= 3, !isCalm, !isDemo {
+            let m = layout.mouth(to)
+            fx.word("x\(combo)", at: CGPoint(x: m.x, y: m.y + layout.w * 0.2), size: 24, color: topColor,
+                    delay: max(0, last - 0.06), duration: 0.9, sceneWidth: size.width)
         }
         return last
     }
 
-    /// Curved path plus a spiral of 1.35 turns with radius 0.52 W x sin(pi t). Numbers from GAME-DESIGN.md, section 10.
-    private func flightAction(
-        from a: CGPoint, to b: CGPoint, duration: TimeInterval, direction: CGFloat, phase: CGFloat
-    ) -> SKAction {
-        let distance = hypot(b.x - a.x, b.y - a.y)
-        let arc = min(130, 34 + distance * 0.28)
-        let control = CGPoint(x: (a.x + b.x) / 2, y: min(size.height - 30, max(a.y, b.y) + arc))
-        let radius = isCalm ? 0 : layout.w * 0.52
-        return SKAction.customAction(withDuration: duration) { node, elapsed in
-            let q = CGFloat(elapsed) / CGFloat(duration)
-            let u = 0.5 - 0.5 * cos(.pi * q)
-            let v = 1 - u
-            let x = v * v * a.x + 2 * v * u * control.x + u * u * b.x
-            let y = v * v * a.y + 2 * v * u * control.y + u * u * b.y
-            let r = radius * sin(.pi * q)
-            let angle = direction * q * 2 * .pi * 1.35 + phase
-            let point = CGPoint(x: x + cos(angle) * r, y: y - sin(angle) * r * 0.8)
-            let lean = max(-0.9, min(0.9, (node.position.x - point.x) * 0.06))
-            node.zRotation += (lean - node.zRotation) * 0.25
-            node.position = point
+    private func launch(_ ghost: GhostNode, from: Int, to: Int, index: Int, order k: Int, count: Int,
+                        wait: TimeInterval, rise: TimeInterval, fly: TimeInterval, dive: TimeInterval, direction: CGFloat) {
+        ghost.removeAction(forKey: "place")
+        ghost.isFlying = true
+        ghost.leavesTrail = false
+        ghost.zPosition = 60 + CGFloat(count - k)
+        ghost.setGlow(.flying)
+        let x0 = ghost.position
+        let phase = CGFloat(k) * 1.25
+        let calm = isCalm
+        var lastTime = CACurrentMediaTime()
+
+        let leave = SKAction.tween(rise) { [weak self, weak ghost] q in
+            guard let self = self, let ghost = ghost, self.layout.slots.indices.contains(from) else { return }
+            let m0 = self.layout.mouth(from)
+            let u = Ease.cubicIn(q) * 0.35 + Ease.out(q) * 0.65
+            ghost.position = CGPoint(x: Ease.lerp(x0.x, m0.x, u), y: Ease.lerp(x0.y, m0.y, u))
+            let s = sin(u * .pi)
+            ghost.stretch(x: 1 - 0.24 * s, y: 1 + 0.22 * s)
         }
-        // PORT: the light ribbon (420 ms) and the star dust (every 55 ms) of ribbon() and step() in board.js.
+        let startFlight = SKAction.run { [weak self, weak ghost] in
+            guard let self = self, let ghost = ghost else { return }
+            ghost.setPose(.free)
+            ghost.trailLast = nil
+            ghost.trailScale = 1
+            ghost.leavesTrail = true
+            lastTime = CACurrentMediaTime()
+            self.addFlyer(ghost)
+        }
+        let flight = SKAction.tween(fly) { [weak self, weak ghost] q in
+            guard let self = self, let ghost = ghost,
+                  self.layout.slots.indices.contains(from), self.layout.slots.indices.contains(to) else { return }
+            let a = self.layout.mouth(from)
+            let b = self.layout.mouth(to)
+            let u = Ease.sine(q)
+            let arc = min(130, 34 + hypot(b.x - a.x, b.y - a.y) * 0.28)
+            let cx = (a.x + b.x) / 2
+            let cy = min(self.size.height - 30, max(a.y, b.y) + arc)
+            let v = 1 - u
+            let bx = v * v * a.x + 2 * v * u * cx + u * u * b.x
+            let by = v * v * a.y + 2 * v * u * cy + u * u * b.y
+            let radius = calm ? 0 : self.layout.w * 0.52 * sin(q * .pi)
+            let angle = direction * q * 2 * .pi * 1.35 + phase
+            let point = CGPoint(x: bx + cos(angle) * radius, y: by - sin(angle) * radius * 0.8)
+            // Lean into the turn and stretch with the speed, measured per 60 Hz frame.
+            let now = CACurrentMediaTime()
+            let perFrame = CGFloat((1.0 / 60.0) / max(1.0 / 240.0, now - lastTime))
+            lastTime = now
+            let vx = (point.x - ghost.position.x) * perFrame
+            let vy = (point.y - ghost.position.y) * perFrame
+            let lean = -Ease.clamp(atan2(vx, max(vy, 1.2)) * 0.55, -0.9, 0.9)
+            ghost.zRotation += (lean - ghost.zRotation) * 0.25
+            let speed = Ease.clamp(hypot(vx, vy) / 14, 0, 0.22)
+            let s = 0.82 + 0.18 * sin(q * .pi)
+            ghost.stretch(x: (1 - speed * 0.6) * s, y: (1 + speed) * s)
+            ghost.position = point
+        }
+        let enter = SKAction.run { [weak self, weak ghost] in
+            guard let self = self, let ghost = ghost else { return }
+            ghost.leavesTrail = false
+            ghost.setPose(.stack)
+            ghost.zRotation = 0
+            // Behind the front glass from here on.
+            ghost.zPosition = self.depth(of: index)
+        }
+        let diveAction = SKAction.tween(dive) { [weak self, weak ghost] q in
+            guard let self = self, let ghost = ghost, self.layout.slots.indices.contains(to) else { return }
+            let m1 = self.layout.mouth(to)
+            let target = self.layout.ghostPosition(jar: to, index: index)
+            let u = Ease.cubicIn(q) * 0.5 + q * 0.5
+            ghost.position = CGPoint(x: Ease.lerp(m1.x, target.x, u), y: Ease.lerp(m1.y, target.y, u))
+            let s = sin(u * .pi)
+            ghost.stretch(x: 1 - 0.2 * s, y: 1 + 0.22 * s)
+        }
+        let land = SKAction.run { [weak self, weak ghost] in
+            self?.landed(ghost, jar: to, index: index)
+        }
+        ghost.run(.sequence([.wait(forDuration: wait), leave, startFlight, flight, enter, diveAction, land]), withKey: "place")
+    }
+
+    private func addFlyer(_ ghost: GhostNode) {
+        if !flyers.contains(where: { $0 === ghost }) { flyers.append(ghost) }
+    }
+
+    private func removeFlyer(_ ghost: GhostNode) {
+        flyers.removeAll { $0 === ghost || $0.parent == nil }
     }
 
     private func landed(_ ghost: GhostNode?, jar: Int, index: Int) {
         guard let ghost = ghost else { return }
         ghost.isFlying = false
+        ghost.leavesTrail = false
+        removeFlyer(ghost)
+        ghost.stretch(x: 1, y: 1)
+        ghost.zRotation = 0
         ghost.squash(0.24)
-        output?.boardPlay(.button, volume: 0.3)
+        output?.boardFeel(.land)
+        fx.burst(at: CGPoint(x: ghost.position.x, y: ghost.position.y - layout.w * 0.2), color: ghost.family.glow,
+                 count: 4, speed: 0.6)
+        // A ghost of a family that is melting already only lands; the melt takes it from here.
+        guard ghosts.indices.contains(jar), ghosts[jar].indices.contains(index), ghosts[jar][index] === ghost else { return }
+        ghost.position = layout.ghostPosition(jar: jar, index: index)
+        ghost.zPosition = depth(of: index)
+        ghost.setGlow(state.jars[jar].type == .lock ? .none : .band)
         for k in 1...2 where ghosts[jar].indices.contains(index - k) {
             let below = ghosts[jar][index - k]
             if !below.isFlying { below.squash(0.13 / CGFloat(k)) }
         }
-        sparkle(at: ghost.position, color: ghost.family.glow, count: 4)
+        refreshGlows(jar)
+        if selected == jar { applySelectionPose(jar) }
     }
 
+    /// Shy swap, 360 ms cubic in-out with a side step of 0.3 W.
     private func swapTop(_ jar: Int) {
         let n = ghosts[jar].count
         guard n > 1 else { return }
         ghosts[jar].swapAt(n - 1, n - 2)
         ghosts[jar][n - 2].setShy(false)
-        output?.boardPlay(SoundName("giggle"), volume: 0.65)
-        output?.boardHaptic(.light)
-        for i in [n - 1, n - 2] {
+        output?.boardFeel(.giggle)
+        for (order, i) in [n - 1, n - 2].enumerated() {
             let ghost = ghosts[jar][i]
+            ghost.isFlying = false
+            ghost.show(order == 0 ? "happy" : "wow", for: 0.7)
+            let from = ghost.position
             let target = layout.ghostPosition(jar: jar, index: i)
-            let side = (i == n - 1 ? 1 : -1) * layout.w * 0.30
-            let middle = CGPoint(x: target.x + side, y: (ghost.position.y + target.y) / 2)
+            let side: CGFloat = (order == 1 ? 1 : -1) * layout.w * 0.30
             ghost.zPosition = depth(of: i)
+            ghost.setGlow(.band)
             ghost.run(.sequence([
-                .move(to: middle, duration: 0.18).eased(.easeIn),
-                .move(to: target, duration: 0.18).eased(.easeOut),
+                .tween(0.36) { [weak ghost] q in
+                    guard let ghost = ghost else { return }
+                    let u = Ease.inOut(q)
+                    ghost.position = CGPoint(x: Ease.lerp(from.x, target.x, u) + sin(q * .pi) * side,
+                                             y: Ease.lerp(from.y, target.y, u))
+                    ghost.stretch(x: q >= 1 ? 1 : 0.8, y: 1)
+                },
                 .run { [weak ghost] in ghost?.squash(0.14) }
             ]), withKey: "place")
         }
     }
 
-    private func wake(_ jar: Int, _ slots: [Int], after delay: TimeInterval) {
-        for (i, slot) in slots.enumerated() where ghosts[jar].indices.contains(slot) {
-            let ghost = ghosts[jar][slot]
-            run(.sequence([.wait(forDuration: delay + Double(i) * 0.11), .run { [weak self, weak ghost] in
-                guard let self = self, let ghost = ghost else { return }
-                ghost.wakeUp()
-                self.sparkle(at: ghost.position, color: ghost.family.glow, count: 7)
-                self.output?.boardPlay(SoundName("boo_soft"), volume: 0.65)
-            }]))
+    private func scheduleWake(_ ghost: GhostNode, after delay: TimeInterval) {
+        run(.sequence([.wait(forDuration: delay), .run { [weak self, weak ghost] in
+            guard let self = self, let ghost = ghost else { return }
+            self.wake(ghost)
+        }]))
+    }
+
+    /// Wake up: squash .3, star burst, wow face. Only if the rules still say this ghost is awake (an undo may have
+    /// taken the waking move back).
+    private func wake(_ ghost: GhostNode) {
+        guard ghost.isAsleep else { return }
+        for (j, row) in ghosts.enumerated() {
+            guard let i = row.firstIndex(where: { $0 === ghost }) else { continue }
+            guard state.jars[j].g.indices.contains(i), state.jars[j].g[i] & BooEngine.asleep == 0 else { return }
+            ghost.wakeUp()
+            fx.burst(at: ghost.position, color: ghost.family.glow, count: 7, speed: 0.9, star: true)
+            output?.boardFeel(.sleeperWakes)
+            refreshGlows(j)
+            return
         }
     }
 
+    // MARK: Free
+
     /// Melt 460 ms, then cork, big ghost 1150 ms to the counter row, and the jar becomes a lantern.
-    private func setFree(_ jar: Int, color: Int, after delay: TimeInterval) {
+    private func free(_ jar: Int, color: Int, after delay: TimeInterval) {
         guard let family = GhostFamily(rawValue: color) else { return }
         let group = ghosts[jar]
         ghosts[jar] = []
+        melting[color] = group
+        lanternColors[jar] = color
+        if selected == jar { selected = nil }
         let slot = layout.slots[jar]
-        let middle = CGPoint(x: slot.foot.x, y: slot.foot.y + slot.height * 0.42)
-        for ghost in group {
-            // A ghost of the group can still be in the air: wait for the landing.
+        let cy = slot.foot.y + slot.height * 0.42
+        let w = layout.w
+        let start = delay + 0.06
+        for (i, ghost) in group.reversed().enumerated() {
+            let k = group.count - 1 - i
+            let y0 = layout.ghostPosition(jar: jar, index: k).y
+            let x = slot.foot.x
             ghost.run(.sequence([
-                .wait(forDuration: delay + 0.06),
-                .run { [weak ghost] in ghost?.show("happy", for: 1) },
-                .group([.move(to: middle, duration: 0.46).eased(.easeInEaseOut), .rotate(byAngle: 0.5, duration: 0.46)]),
-                .removeFromParent()
+                .wait(forDuration: start),
+                .run { [weak self, weak ghost] in
+                    guard let ghost = ghost else { return }
+                    // A ghost of the group may still be in the air: it melts from where it is.
+                    ghost.removeAction(forKey: "place")
+                    ghost.isFlying = true
+                    ghost.leavesTrail = false
+                    self?.removeFlyer(ghost)
+                    ghost.setPose(.stack)
+                    ghost.zPosition = 33
+                    ghost.setGlow(.none)
+                    ghost.show("happy", for: 1.2)
+                },
+                .tween(0.46) { [weak ghost] q in
+                    guard let ghost = ghost else { return }
+                    let u = Ease.inOut(q)
+                    let a = u * .pi * 2 * 1.5 + CGFloat(k) * .pi / 2
+                    let r = sin(q * .pi) * w * 0.16
+                    ghost.position = CGPoint(x: x + cos(a) * r, y: Ease.lerp(y0, cy, u) - sin(a) * r)
+                    ghost.stretch(x: 1 - 0.15 * u, y: 1 - 0.1 * u + 0.08 * sin(q * 20))
+                    ghost.zRotation = -sin(q * 18 + CGFloat(k)) * 0.12
+                },
+                .hide()
             ]), withKey: "melt")
         }
-        jars[jar].lightLantern(color: family.glow, after: delay + 0.52)
-
-        let freed = state.freed.count
-        let total = families
-        run(.sequence([.wait(forDuration: delay + 0.06), .run { [weak self] in
-            self?.output?.boardPlay(SoundName("giggle"), volume: 0.65)
-        }, .wait(forDuration: 0.46), .run { [weak self] in
-            self?.releaseBigGhost(family, jar: jar, freed: freed, total: total)
-        }]), withKey: "free-\(color)")
+        let freedAt = state.freed.count
+        run(.sequence([
+            .wait(forDuration: start),
+            .run { [weak self] in self?.output?.boardFeel(.giggle) },
+            .tween(0.46) { [weak self] q in
+                self?.jars[jar].setMergeGlow(color: family.glow, q: q)
+            },
+            .run { [weak self] in
+                guard let self = self, self.jars.indices.contains(jar) else { return }
+                self.jars[jar].lightLantern(color: family.glow, at: CACurrentMediaTime())
+                self.releaseBigGhost(family, jar: jar, freedCount: freedAt)
+            }
+        ]), withKey: "free-\(color)")
     }
 
-    private func releaseBigGhost(_ family: GhostFamily, jar: Int, freed: Int, total: Int) {
+    /// The big free ghost: 0-30% rise (back out), 30-60% wiggle, 60-100% swoop to its circle in the counter row.
+    private func releaseBigGhost(_ family: GhostFamily, jar: Int, freedCount: Int) {
         let slot = layout.slots[jar]
         let w = layout.w
-        output?.boardPlay(SoundName("cork_pop"), volume: 0.7)
-        output?.boardPlay(SoundName("whoosh_free"), volume: 0.75)
-        output?.boardHaptic(.medium)
-        // Family word 1 to 5: round(freed / families x 5).
-        let word = min(5, max(1, Int((Double(freed) / Double(max(1, total)) * 5 + 0.5).rounded(.down))))
-        output?.boardPlay(.combo(word), volume: 0.7)
-        // PORT: the word itself, shock ring (480 ms) and flying cork (900 ms), see flight() in board.js.
         let rim = CGPoint(x: slot.foot.x, y: slot.foot.y + slot.height)
-        sparkle(at: rim, color: family.glow, count: 22)
+        let mouth = layout.mouth(jar)
+        output?.boardFeel(.cork)
+        run(.sequence([.wait(forDuration: 0.08), .run { [weak self] in self?.output?.boardFeel(.bigGhostFlies) }]))
+        fx.burst(at: rim, color: family.glow, count: 22, speed: 1.7, star: true)
+        fx.ring(at: rim, color: family.glow)
+        fx.flyCork(from: rim, towardCenter: true, sceneWidth: size.width)
 
-        let big = GhostNode(ghost: family.rawValue, width: w * 1.75)
+        // Family word 1 to 5: round(n / families x 5).
+        let n = (state.freed.firstIndex(of: family.rawValue) ?? max(0, freedCount - 1)) + 1
+        let step = min(5, max(1, Int((Double(n) / Double(max(1, families.count)) * 5 + 0.5).rounded(.down))))
+        output?.boardFeel(.familyWord(step: step))
+        if !isDemo {
+            let up = mouth.y + w * 1.95
+            let y = up < size.height - 58 ? up : mouth.y - w * 1.75
+            fx.word(L("combo.\(step)"), at: CGPoint(x: Ease.clamp(slot.foot.x, 90, size.width - 90), y: y), size: 36,
+                    color: family.glow, delay: 0.09, duration: 1.05, sceneWidth: size.width)
+        }
+
+        let big = GhostNode(ghost: family.rawValue, width: w)
         big.isFlying = true
+        big.isCalm = true
         big.setPose(.free)
-        big.show("happy", for: 3)
+        big.makeBig()
+        big.show("happy", for: 5)
         big.zPosition = 70
         big.name = "big-\(family.rawValue)"
         big.position = CGPoint(x: slot.foot.x, y: slot.foot.y + slot.height * 0.5)
-        // Breathing also writes yScale and would fight with the scale actions below.
-        big.removeAction(forKey: "breath")
-        big.setScale(0.35)
+        big.setScale(0.6)
         addChild(big)
-        let hover = CGPoint(
-            x: min(size.width - w * 1.1, max(w * 1.1, slot.foot.x)),
-            y: min(size.height - 76, layout.mouth(jar).y + w * 0.35))
-        // PORT: fly to this family's place in the counter row. The top center is a stand-in.
-        let goal = CGPoint(x: size.width / 2, y: size.height - 19)
+        let hx = Ease.clamp(slot.foot.x, w * 1.1, size.width - w * 1.1)
+        let hy = min(size.height - 76, mouth.y + w * 0.35)
+        let goal = counterTarget(family.rawValue)
+        let x0 = big.position
+        let side: CGFloat = hx > goal.x ? 1 : -1
         big.run(.sequence([
-            .group([.move(to: hover, duration: 0.345).eased(.easeOut), .scale(to: 1, duration: 0.345).eased(.easeOut)]),
-            .rotate(toAngle: 0.22, duration: 0.09), .rotate(toAngle: -0.22, duration: 0.17), .rotate(toAngle: 0, duration: 0.085),
-            .group([.move(to: goal, duration: 0.46).eased(.easeInEaseOut), .scale(to: 0.24, duration: 0.46).eased(.easeIn)]),
-            .run { [weak self] in
+            .tween(1.15) { [weak self, weak big] q in
+                guard let self = self, let big = big else { return }
+                var x: CGFloat
+                var y: CGFloat
+                var sc: CGFloat
+                var rot: CGFloat = 0
+                if q < 0.30 {
+                    let u = Ease.back(q / 0.30)
+                    x = Ease.lerp(x0.x, hx, u)
+                    y = Ease.lerp(x0.y, hy, u)
+                    sc = Ease.lerp(0.6, 1.75, u)
+                } else if q < 0.60 {
+                    let u = (q - 0.30) / 0.30
+                    x = hx + sin(u * 2 * .pi) * w * 0.16
+                    y = hy + abs(sin(u * 2 * .pi)) * w * 0.12
+                    sc = 1.75
+                    rot = -sin(u * 2 * .pi) * 0.22
+                } else {
+                    let u = Ease.inOut((q - 0.60) / 0.40)
+                    x = Ease.lerp(hx, goal.x, u) + sin(u * .pi) * w * 0.8 * side
+                    y = Ease.lerp(hy, goal.y, u)
+                    sc = Ease.lerp(1.75, 0.42, u)
+                    rot = sin(u * .pi) * 0.6 * side
+                    if !big.leavesTrail {
+                        big.trailLast = nil
+                        big.leavesTrail = true
+                        self.addFlyer(big)
+                    }
+                    big.trailScale = sc
+                }
+                big.position = CGPoint(x: x, y: y)
+                big.setScale(sc)
+                big.zRotation = rot
+            },
+            .run { [weak self, weak big] in
                 guard let self = self else { return }
-                self.sparkle(at: goal, color: family.glow, count: 10)
-                self.output?.boardPlay(.coin, volume: 0.7)
-                self.output?.boardDidFree(color: family.rawValue, freed: freed, families: total)
+                if let big = big { self.removeFlyer(big) }
+                self.lightCounter(family.rawValue, animated: true)
+                self.fx.burst(at: goal, color: family.glow, count: 10, speed: 0.9, star: true)
+                self.output?.boardFeel(.coin)
+                self.output?.boardDidFree(color: family.rawValue, freed: self.state.freed.count, families: self.families.count)
             },
             .removeFromParent()
         ]))
     }
 
-    private func unlock(_ jar: Int, after delay: TimeInterval) {
+    private func scheduleUnlock(_ jar: Int, after delay: TimeInterval) {
         run(.sequence([.wait(forDuration: delay), .run { [weak self] in
             guard let self = self, self.state.jars.indices.contains(jar) else { return }
             self.jars[jar].rebuildExtras(for: self.state.jars[jar])
+            self.jars[jar].pulse()
             let slot = self.layout.slots[jar]
-            self.sparkle(at: CGPoint(x: slot.foot.x, y: slot.foot.y + slot.height / 2), color: UIColor(rgb: 0xFFC860), count: 18)
-            self.output?.boardPlay(SoundName("candle_light"), volume: 0.7)
-        }]))
+            self.fx.burst(at: CGPoint(x: slot.foot.x, y: slot.foot.y + slot.height / 2), color: UIColor(rgb: 0xFFC860),
+                          count: 18, speed: 1.2, star: true)
+            self.output?.boardFeel(.candle)
+            self.refreshGlows(jar)
+        }]), withKey: "unlock-\(jar)")
     }
 
-    private func sparkle(at point: CGPoint, color: UIColor, count: Int) {
-        // PORT: use one pooled SKEmitterNode per kind once the effects agent has delivered the .sks files.
-        let amount = isCalm ? max(1, count / 3) : count
-        for _ in 0..<amount {
-            let star = SKSpriteNode(imageNamed: "fx_spark")
-            star.color = color
-            star.colorBlendFactor = 0.6
-            star.blendMode = .add
-            star.size = CGSize(width: layout.w * 0.24, height: layout.w * 0.24)
-            star.position = point
-            star.zPosition = 75
-            addChild(star)
-            let angle = CGFloat.random(in: 0...(2 * .pi))
-            let reach = layout.w * CGFloat.random(in: 0.4...1.3)
-            let life = TimeInterval.random(in: 0.45...0.95)
-            let drift = CGVector(dx: cos(angle) * reach, dy: sin(angle) * reach)
-            star.run(.sequence([
-                .group([.move(by: drift, duration: life).eased(.easeOut), .fadeOut(withDuration: life), .scale(to: 0.3, duration: life)]),
-                .removeFromParent()
-            ]))
+    // MARK: Glows
+
+    /// The additive light behind a jar: one glow per run of awake, resting ghosts of a family, and one on the shelf.
+    private func refreshGlows(_ j: Int) {
+        guard jars.indices.contains(j), state.jars.indices.contains(j), ghosts.indices.contains(j) else { return }
+        let jar = state.jars[j]
+        let row = ghosts[j]
+        for (i, ghost) in row.enumerated() where !ghost.isFlying && !(selected == j && i == row.count - 1) {
+            ghost.setGlow(jar.type == .lock ? .none : .band)
         }
+        if jar.done {
+            jars[j].setGlows(runs: [], bottom: nil)
+            return
+        }
+        var runs: [(color: UIColor, y: CGFloat, count: Int)] = []
+        let foot = layout.slots[j].foot.y
+        var k = 0
+        while k < row.count {
+            var n = 1
+            while k + n < row.count, row[k + n].family == row[k].family, !row[k + n].isAsleep, !row[k].isAsleep { n += 1 }
+            let first = row[k]
+            let top = row[k + n - 1]
+            if !first.isAsleep, !first.isFlying, !top.isFlying, runs.count < 5 {
+                let y = (layout.ghostPosition(jar: j, index: k).y + layout.ghostPosition(jar: j, index: k + n - 1).y) / 2
+                runs.append((color: first.family.glow, y: y - foot, count: n))
+            }
+            k += n
+        }
+        var bottom: UIColor?
+        if let first = row.first, !first.isAsleep, !first.isFlying { bottom = first.family.glow }
+        jars[j].setGlows(runs: runs, bottom: bottom)
+    }
+
+    // MARK: Counter row
+
+    private func buildCounter() {
+        counterLayer.removeAllChildren()
+        counterHolders = [:]
+        counterLit = [:]
+        counterGlow = [:]
+        counterFace = [:]
+        guard !isDemo, !families.isEmpty else { return }
+        let n = families.count
+        let first = layout.counterPosition(index: 0, count: n)
+        let last = layout.counterPosition(index: n - 1, count: n)
+        let r = first.radius
+        let pillWidth = last.center.x - first.center.x + r * 2 + 12
+        let pillHeight = r * 2 + 8
+        let pill = SKSpriteNode(texture: BooArt.shared.counterPill(width: pillWidth, height: pillHeight))
+        pill.size = CGSize(width: pillWidth + 2, height: pillHeight + 2)
+        pill.position = CGPoint(x: (first.center.x + last.center.x) / 2, y: first.center.y)
+        counterLayer.addChild(pill)
+        for (i, color) in families.enumerated() {
+            guard let family = GhostFamily(rawValue: color) else { continue }
+            let spot = layout.counterPosition(index: i, count: n)
+            let holder = SKNode()
+            holder.position = spot.center
+            holder.zPosition = 1
+            let glow = SKSpriteNode(texture: BooArt.shared.image("fx_glow"))
+            glow.color = family.glow
+            glow.colorBlendFactor = 1
+            glow.blendMode = .add
+            glow.size = CGSize(width: spot.radius * 4.2, height: spot.radius * 4.2)
+            glow.alpha = 0.8
+            glow.isHidden = true
+            holder.addChild(glow)
+            let disc = SKSpriteNode(texture: BooArt.shared.counterDisc)
+            let d = spot.radius * 2 * 64 / 58
+            disc.size = CGSize(width: d, height: d)
+            disc.zPosition = 1
+            holder.addChild(disc)
+            let lit = SKSpriteNode(texture: BooArt.shared.counterDiscLit)
+            lit.size = disc.size
+            lit.color = family.glow
+            lit.colorBlendFactor = 1
+            lit.zPosition = 2
+            lit.isHidden = true
+            holder.addChild(lit)
+            let face = SKSpriteNode(texture: GhostTextures.shared.texture("ghost_\(family.id)_stack_idle"))
+            face.anchorPoint = CGPoint(x: 0.5, y: 0.455)
+            let pixels = GhostTextures.shared.pixelSize("ghost_\(family.id)_stack_idle")
+            let scale = spot.radius * 1.42 / JarGeometry.ghostPictureBody
+            face.size = CGSize(width: pixels.width * scale, height: pixels.height * scale)
+            face.position = CGPoint(x: 0, y: -spot.radius * 0.10)
+            face.alpha = 0.55
+            face.zPosition = 3
+            holder.addChild(face)
+            counterLayer.addChild(holder)
+            counterHolders[color] = holder
+            counterLit[color] = lit
+            counterGlow[color] = glow
+            counterFace[color] = face
+        }
+        for color in litColors { lightCounter(color, animated: false) }
+    }
+
+    private func counterTarget(_ color: Int) -> CGPoint {
+        let index = families.firstIndex(of: color) ?? 0
+        return layout.counterPosition(index: index, count: max(1, families.count)).center
+    }
+
+    private func lightCounter(_ color: Int, animated: Bool) {
+        litColors.insert(color)
+        guard let holder = counterHolders[color], let family = GhostFamily(rawValue: color) else { return }
+        counterLit[color]?.isHidden = false
+        counterGlow[color]?.isHidden = false
+        counterFace[color]?.texture = GhostTextures.shared.texture("ghost_\(family.id)_stack_happy")
+        counterFace[color]?.alpha = 1
+        guard animated else { return }
+        holder.run(.tween(0.38) { [weak holder] q in
+            holder?.setScale(q >= 1 ? 1 : 1 + 0.35 * sin(q * .pi))
+        }, withKey: "lit")
+    }
+
+    private func unlightCounter(_ color: Int) {
+        litColors.remove(color)
+        guard let family = GhostFamily(rawValue: color) else { return }
+        counterLit[color]?.isHidden = true
+        counterGlow[color]?.isHidden = true
+        counterFace[color]?.texture = GhostTextures.shared.texture("ghost_\(family.id)_stack_idle")
+        counterFace[color]?.alpha = 0.55
+        counterHolders[color]?.removeAction(forKey: "lit")
+        counterHolders[color]?.setScale(1)
     }
 
     // MARK: Win and stuck
 
     private func judge(after landing: TimeInterval) {
-        stuckCheck?.cancel()
+        removeAction(forKey: "judge")
+        guard !isDemo else { return }
         if BooEngine.isWin(state) {
             isOver = true
+            putDown(quiet: true)
             let moves = state.moves
-            // The last ghost needs 1.75 s to fly home. Then the ad slot, then the win screen.
-            run(.sequence([.wait(forDuration: landing + 1.75), .run { [weak self] in self?.output?.boardDidWin(moves: moves) }]))
+            // The last big ghost needs 1.67 s to reach the counter. Then the ad slot, then the win screen.
+            run(.sequence([.wait(forDuration: landing + 1.75), .run { [weak self] in
+                self?.output?.boardDidWin(moves: moves)
+            }]), withKey: "judge")
             return
         }
         guard BooEngine.isStuck(state) else { return }
         let at = state.moves
-        let check = DispatchWorkItem { [weak self] in
+        run(.sequence([.wait(forDuration: landing + 0.9), .run { [weak self] in
             guard let self = self, self.state.moves == at, !self.isOver else { return }
             self.output?.boardIsStuck()
-        }
-        stuckCheck = check
-        DispatchQueue.main.asyncAfter(deadline: .now() + landing + 0.9, execute: check)
+        }]), withKey: "judge")
+    }
+
+    /// Endless: the candle burnt out. Input stops until a continue.
+    func stopPlay() {
+        isOver = true
+        removeAction(forKey: "judge")
+        putDown(quiet: true)
+        clearHint()
+    }
+
+    /// After a revive or a continue.
+    func resumePlay() {
+        guard !BooEngine.isWin(state) else { return }
+        isOver = false
+    }
+
+    /// A big word in the middle of the board (endless "Boo-m!" after a cleared board).
+    func popWord(_ text: String) {
+        fx.word(text, at: CGPoint(x: size.width / 2, y: size.height * 0.55), size: 40, color: UIColor(rgb: 0xFFD45A),
+                delay: 0, duration: 0.9, sceneWidth: size.width)
     }
 
     // MARK: Boosters
 
-    /// Takes one move back. Free of charge here; the shell counts the 3 free undos.
+    /// Takes one move back: 260 ms cubic in-out on a small arc. A family that comes back leaves its lantern and the
+    /// counter, a ghost that was seen stays awake, a shy ghost gets its swap back.
     @discardableResult
     func undo() -> Bool {
-        guard !isOver, var previous = history.popLast() else { return false }
-        stuckCheck?.cancel()
+        guard !isOver || !BooEngine.isWin(state), let undone = history.popLast() else { return false }
+        var previous = undone
+        isOver = false
+        removeAction(forKey: "judge")
+        clearHint()
         selected = nil
         combo = 0
-        // A family that comes back must not be counted as freed.
-        for color in state.freed where !previous.freed.contains(color) {
+        let current = state
+        var pool: [Int: [GhostNode]] = [:]
+        for color in current.freed where !previous.freed.contains(color) {
             removeAction(forKey: "free-\(color)")
             childNode(withName: "big-\(color)")?.removeFromParent()
+            unlightCounter(color)
+            if let group = melting[color] {
+                for ghost in group {
+                    ghost.removeAction(forKey: "melt")
+                    ghost.isHidden = false
+                    pool[ghost.family.rawValue, default: []].append(ghost)
+                }
+                melting[color] = nil
+            }
+            for (j, lantern) in lanternColors where lantern == color {
+                lanternColors[j] = nil
+                if jars.indices.contains(j) {
+                    jars[j].putOut()
+                    jars[j].setMergeGlow(color: .white, q: 1)
+                }
+            }
         }
-        // A ghost that was seen stays awake.
-        let awake = Set(ghosts.joined().filter { !$0.isAsleep }.map { ObjectIdentifier($0) })
-        var pool: [Int: [GhostNode]] = [:]
-        for ghost in ghosts.joined() { pool[ghost.family.rawValue, default: []].append(ghost) }
+        for j in previous.jars.indices where previous.jars[j].type == .lock {
+            removeAction(forKey: "unlock-\(j)")
+        }
+        flyers.removeAll { $0.name == nil }
+
+        // Ghosts that keep their place stay; the others come from the pool, nearest first.
+        let old = ghosts
+        var used: Set<ObjectIdentifier> = []
+        var next: [[GhostNode?]] = previous.jars.map { Array(repeating: nil, count: $0.g.count) }
+        for j in previous.jars.indices where j < old.count {
+            for k in previous.jars[j].g.indices where k < old[j].count {
+                let ghost = old[j][k]
+                if ghost.family.rawValue == BooEngine.color(previous.jars[j].g[k]) && !ghost.isFlying {
+                    next[j][k] = ghost
+                    used.insert(ObjectIdentifier(ghost))
+                }
+            }
+        }
+        for ghost in old.joined() where !used.contains(ObjectIdentifier(ghost)) {
+            pool[ghost.family.rawValue, default: []].append(ghost)
+        }
         var rebuilt: [[GhostNode]] = []
         for j in previous.jars.indices {
             var row: [GhostNode] = []
-            for i in previous.jars[j].g.indices {
-                let value = previous.jars[j].g[i]
-                let color = value & 15
-                let ghost = takeGhost(color, near: layout.ghostPosition(jar: j, index: i), from: &pool)
-                    ?? makeGhost(color, jar: j, index: i)
-                if value & BooEngine.asleep != 0, awake.contains(ObjectIdentifier(ghost)) || !ghost.isAsleep {
-                    previous.jars[j].g[i] = value & ~BooEngine.asleep
+            for k in previous.jars[j].g.indices {
+                let value = previous.jars[j].g[k]
+                let target = layout.ghostPosition(jar: j, index: k)
+                var ghost: GhostNode
+                var moves = false
+                if let kept = next[j][k] {
+                    ghost = kept
+                    moves = hypot(kept.position.x - target.x, kept.position.y - target.y) > 0.5
+                } else if let taken = takeGhost(BooEngine.color(value), near: target, from: &pool) {
+                    ghost = taken
+                    moves = true
+                } else {
+                    ghost = makeGhost(value)
+                    ghost.position = target
+                    ghost.setScale(0.01)
+                    ghost.run(.tween(0.26) { [weak ghost] q in ghost?.setScale(max(0.01, Ease.back(q))) })
+                }
+                if value & BooEngine.asleep != 0, !ghost.isAsleep {
+                    previous.jars[j].g[k] = value & ~BooEngine.asleep
                 }
                 ghost.setShy(value & BooEngine.shy != 0)
                 ghost.isFlying = false
+                ghost.leavesTrail = false
                 ghost.removeAction(forKey: "melt")
                 ghost.setPose(.stack)
                 ghost.zRotation = 0
-                ghost.zPosition = depth(of: i)
-                ghost.run(.move(to: layout.ghostPosition(jar: j, index: i), duration: 0.26).eased(.easeInEaseOut), withKey: "place")
+                ghost.stretch(x: 1, y: 1)
+                ghost.alpha = 1
+                ghost.isHidden = false
+                ghost.zPosition = depth(of: k)
+                if moves {
+                    let from = ghost.position
+                    let lift = layout.w * 0.7
+                    ghost.run(.sequence([
+                        .tween(0.26) { [weak ghost] q in
+                            let u = Ease.inOut(q)
+                            ghost?.position = CGPoint(x: Ease.lerp(from.x, target.x, u),
+                                                      y: Ease.lerp(from.y, target.y, u) + sin(q * .pi) * lift)
+                        },
+                        .run { [weak ghost] in ghost?.squash(0.14) }
+                    ]), withKey: "place")
+                } else {
+                    ghost.removeAction(forKey: "place")
+                    ghost.position = target
+                }
                 row.append(ghost)
             }
             rebuilt.append(row)
         }
+        // Whoever is left over (cannot happen with a correct history) is put away.
+        for ghost in pool.values.joined() {
+            ghost.removeAllActions()
+            ghost.removeFromParent()
+        }
         state = previous
         ghosts = rebuilt
-        for (j, jar) in state.jars.enumerated() {
+        for (j, jar) in state.jars.enumerated() where jars.indices.contains(j) {
             jars[j].rebuildExtras(for: jar)
-            if !jar.done { jars[j].putOut() }
+            if !jar.done {
+                jars[j].putOut()
+            } else if let color = lanternColors[j], let family = GhostFamily(rawValue: color), jars[j].lanternStart == nil {
+                jars[j].lightNow(color: family.glow)
+            }
+            refreshGlows(j)
         }
-        output?.boardPlay(SoundName("ghost_swirl"), volume: 0.6)
+        output?.boardFeel(.pour(step: 0))
         return true
     }
 
@@ -593,59 +1220,134 @@ final class BooBoardScene: SKScene {
         return ghost
     }
 
-    /// For a family that was free already and comes back.
-    private func makeGhost(_ color: Int, jar: Int, index: Int) -> GhostNode {
-        let ghost = GhostNode(ghost: color, width: layout.w)
-        ghost.position = layout.ghostPosition(jar: jar, index: index)
-        addChild(ghost)
-        return ghost
-    }
-
     /// Booster and revive: one more empty jar. It is added to the history too, so undo keeps it.
     func addJar() {
-        let extra = BooJar()
-        state.jars.append(extra)
-        for i in history.indices { history[i].jars.append(extra) }
-        let node = JarNode(jar: extra, style: jarStyle, width: layout.w)
+        state = BooEngine.addingJar(state)
+        history = history.map { BooEngine.addingJar($0) }
+        guard let extra = state.jars.last else { return }
+        let index = state.jars.count - 1
+        let node = JarNode(jar: extra, style: jarStyle, width: layout.w, index: index)
+        node.isCalm = isCalm
         node.add(to: self)
         jars.append(node)
         ghosts.append([])
-        stuckCheck?.cancel()
+        removeAction(forKey: "judge")
+        clearHint()
         relayout(animated: true)
-        output?.boardPlay(.unlock, volume: 0.75)
-        output?.boardHaptic(.medium)
+        node.place(layout.slots[index], jar: extra, width: layout.w, animated: false)
+        node.setAppearance(alpha: 1, scale: 0.01)
+        bornAt[index] = CACurrentMediaTime()
+        output?.boardFeel(.unlock)
     }
 
-    /// Outline of both jars, a dotted arc and the hand.
+    // MARK: Hint
+
+    /// Both jars outlined (yellow from, cyan to), a dotted arc that fills in every 1.3 s, and the pointing hand.
     func showHint(_ move: BooMove) {
-        putDown()
-        // PORT: drawHint() in board.js. Until then both jars shake their lids a little.
-        jars[move.from].shake()
-        if move.to != move.from { jars[move.to].shake() }
-        output?.boardPlay(.hint, volume: 0.7)
+        guard state.jars.indices.contains(move.from), state.jars.indices.contains(move.to) else { return }
+        putDown(quiet: true)
+        hintMove = move
+        hintStart = CACurrentMediaTime()
+        placeHint(move)
+        output?.boardFeel(.hint)
+    }
+
+    private func placeHint(_ move: BooMove) {
+        let w = layout.w
+        for (i, jar) in [move.from, move.to].enumerated() {
+            let outline = hintOutlines[i]
+            guard layout.slots.indices.contains(jar), !(i == 1 && move.from == move.to) else {
+                outline.isHidden = true
+                continue
+            }
+            let slot = layout.slots[jar]
+            outline.path = JarGeometry.path(width: w, height: slot.height, inset: -w * 0.085)
+            outline.position = slot.foot
+            outline.isHidden = false
+        }
+        for dot in hintDots { dot.isHidden = move.from == move.to }
+        hintHand.isHidden = false
+    }
+
+    func clearHint() {
+        hintMove = nil
+        hintOutlines.forEach { $0.isHidden = true }
+        hintDots.forEach { $0.isHidden = true }
+        hintHand.isHidden = true
+    }
+
+    private func stepHint(_ move: BooMove, now: TimeInterval) {
+        guard layout.slots.indices.contains(move.from), layout.slots.indices.contains(move.to) else { return }
+        let p: CGFloat = isCalm ? 0.5 : (CGFloat(sin(now / 0.21)) + 1) / 2
+        for outline in hintOutlines where !outline.isHidden {
+            outline.alpha = 0.55 + p * 0.45
+            outline.setScale(1 + p * 0.03)
+        }
+        let m0 = layout.mouth(move.from)
+        let m1 = layout.mouth(move.to)
+        if move.from == move.to {
+            hintHand.position = CGPoint(x: m0.x, y: m0.y - layout.w * 0.5)
+            return
+        }
+        let cycle: CGFloat = isCalm ? 0.55 : CGFloat((now - hintStart).truncatingRemainder(dividingBy: 1.3) / 1.3)
+        let u = Ease.inOut(Ease.clamp(cycle * 1.25, 0, 1))
+        let cy = min(size.height - 40, max(m0.y, m1.y) + 50)
+        func point(_ i: CGFloat) -> CGPoint {
+            let v = 1 - i
+            return CGPoint(x: v * v * m0.x + 2 * v * i * (m0.x + m1.x) / 2 + i * i * m1.x,
+                           y: v * v * m0.y + 2 * v * i * cy + i * i * m1.y)
+        }
+        for (k, dot) in hintDots.enumerated() {
+            let i = CGFloat(k + 1) / 14
+            dot.position = point(i)
+            dot.alpha = 0.9 * (i < u ? 1 : 0.35)
+        }
+        let tip = point(u)
+        hintHand.position = CGPoint(x: tip.x, y: tip.y - 4)
     }
 
     // MARK: VoiceOver
 
     /// "Jar 3 of 9. From the top: Dot, Dot, asleep, Ember. Can pour."
-    func spokenText(jar j: Int, names: (Int) -> String) -> String {
+    func spokenText(jar j: Int) -> String {
+        guard state.jars.indices.contains(j) else { return "" }
         let jar = state.jars[j]
-        var parts = ["Jar \(j + 1) of \(state.jars.count)."]
+        func name(_ color: Int) -> String {
+            guard let family = GhostFamily(rawValue: color) else { return "" }
+            return L("ghost.\(family.id)")
+        }
+        var parts = [BooPlayCopy.text("a11y.jar", "Jar {a} of {b}.", ["a": String(j + 1), "b": String(state.jars.count)])]
         if jar.done {
-            parts.append("Free.")
+            parts.append(BooPlayCopy.text("a11y.free", "Free."))
         } else if jar.g.isEmpty {
-            parts.append("Empty.")
+            parts.append(BooPlayCopy.text("a11y.empty", "Empty."))
         } else {
-            let list = jar.g.reversed().map { $0 & BooEngine.asleep != 0 ? "asleep" : names($0 & 15) }
-            parts.append("From the top: \(list.joined(separator: ", ")).")
+            let asleep = BooPlayCopy.text("a11y.asleep", "asleep")
+            let list = jar.g.reversed().map { $0 & BooEngine.asleep != 0 ? asleep : name($0 & 15) }
+            parts.append(BooPlayCopy.text("a11y.top", "From the top: {list}.", ["list": list.joined(separator: ", ")]))
         }
         switch jar.type {
         case .normal: break
-        case .lid: parts.append("Pumpkin lid, out only.")
-        case .lock: parts.append("Locked until \(names(jar.key)) is free.")
-        case .only: parts.append("Only for \(names(jar.key)).")
+        case .lid: parts.append(BooPlayCopy.text("a11y.lid", "Pumpkin lid, ghosts can only leave."))
+        case .lock: parts.append(BooPlayCopy.text("a11y.lock", "Locked until {name} is free.", ["name": name(jar.key)]))
+        case .only: parts.append(BooPlayCopy.text("a11y.only", "Only {name} may move in.", ["name": name(jar.key)]))
         }
-        if let from = selected, from != j, BooEngine.canPour(state, from, j) { parts.append("Can pour.") }
+        if jar.cap > 4 { parts.append(BooPlayCopy.text("a11y.tall", "Room for five.")) }
+        if selected == j {
+            parts.append(BooPlayCopy.text("a11y.selected", "Picked up."))
+        } else if let from = selected, BooEngine.canPour(state, from, j) {
+            parts.append(BooPlayCopy.text("a11y.pour", "Can pour."))
+        }
         return parts.joined(separator: " ")
+    }
+
+    /// Touch rectangles of the jars in scene coordinates (y up), for the VoiceOver elements.
+    var jarRects: [CGRect] {
+        return layout.slots.indices.map { layout.touchRect($0) }
+    }
+
+    /// Distance from the top of the board to just below the lowest shelf (for bubbles).
+    var lowestShelfFromTop: CGFloat {
+        return layout.lowestShelfFromTop
     }
 }

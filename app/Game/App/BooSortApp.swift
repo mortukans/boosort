@@ -10,12 +10,10 @@ struct BooSortApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppShell(services: services, title: "Boo Sort", levelCount: 300) { session, isPaused in
-                BooBoardView(session: session, isPaused: isPaused)
-            }
-            .preferredColorScheme(.dark)
-            .statusBarHidden()
-            .onAppear { BooProgress.giveStartKit(to: services) }
+            BooShell(services: services)
+                .preferredColorScheme(.dark)
+                .statusBarHidden()
+                .onAppear { BooProgress.giveStartKit(to: services) }
         }
     }
 }

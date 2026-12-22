@@ -54,6 +54,12 @@ final class PlaySession: ObservableObject {
         revives += 1
     }
 
+    /// Clears a fail without counting a revive (the fail panel's "take one move back").
+    func resume() {
+        guard case .some(.failed) = report else { return }
+        report = nil
+    }
+
     var secondsPlayed: Int {
         return max(0, Int(Date().timeIntervalSince(startedAt)))
     }

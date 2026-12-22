@@ -1,5 +1,10 @@
 import UIKit
 
+/// The kinds of vibration the sound list (09_AUDIO/sounds.json, field "haptic") and GAME-DESIGN.md section 11 use.
+enum HapticKind: String, CaseIterable {
+    case none, light, medium, heavy, rigid, soft, selection, success, warning, error
+}
+
 /// Short vibrations. Respects the game's own switch; iOS adds the system setting on top.
 @MainActor
 final class Haptics {
@@ -8,6 +13,8 @@ final class Haptics {
     private let light = UIImpactFeedbackGenerator(style: .light)
     private let medium = UIImpactFeedbackGenerator(style: .medium)
     private let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private let soft = UIImpactFeedbackGenerator(style: .soft)
     private let selection = UISelectionFeedbackGenerator()
     private let notice = UINotificationFeedbackGenerator()
 
@@ -17,6 +24,9 @@ final class Haptics {
         light.prepare()
         medium.prepare()
         notice.prepare()
+        selection.prepare()
+        soft.prepare()
+        rigid.prepare()
     }
 
     /// Buttons, picking something up.
@@ -42,6 +52,7 @@ final class Haptics {
     func tick() {
         guard isOn else { return }
         selection.selectionChanged()
+        selection.prepare()
     }
 
     func success() {
@@ -52,5 +63,48 @@ final class Haptics {
     func mistake() {
         guard isOn else { return }
         notice.notificationOccurred(.error)
+    }
+
+    // MARK: Added for Boo Sort
+
+    /// A refused move (GAME-DESIGN.md: "Refused ... warning").
+    func warning() {
+        guard isOn else { return }
+        notice.notificationOccurred(.warning)
+    }
+
+    /// A short hard click (cork pop, combo 5).
+    func snap() {
+        guard isOn else { return }
+        rigid.impactOccurred()
+        rigid.prepare()
+    }
+
+    /// A soft cushioned bump (swirl, hint, panel).
+    func puff() {
+        guard isOn else { return }
+        soft.impactOccurred()
+        soft.prepare()
+    }
+
+    /// Plays any kind by name. `.none` does nothing.
+    func play(_ kind: HapticKind) {
+        switch kind {
+        case .none: break
+        case .light: tap()
+        case .medium: thump()
+        case .heavy: boom()
+        case .rigid: snap()
+        case .soft: puff()
+        case .selection: tick()
+        case .success: success()
+        case .warning: warning()
+        case .error: mistake()
+        }
+    }
+
+    /// The vibration sounds.json gives the sound with this name ("coin", "star3", "ghost_swirl" ...).
+    func play(forSound name: String) {
+        play(BooSoundCatalog.haptic(for: name))
     }
 }

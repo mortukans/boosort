@@ -10,7 +10,7 @@ for file in "$config" "$info"; do
 done
 [ $status -eq 0 ] || exit $status
 values() { sed -e 's/<!--.*-->//' "$1"; }
-if values "$config" | grep -q "<string>REPLACE_ME"; then
+if [ "$ALLOW_TEST_ADS" != "YES" ] && values "$config" | grep -q "<string>REPLACE_ME"; then
   echo "error: Config.plist still has REPLACE_ME values"; status=1
 fi
 if values "$config" | grep -q "com.example"; then
@@ -24,10 +24,10 @@ if [ "$force" != "0" ]; then
     echo "error: ForceTestAds is on. Set it to false, or set ALLOW_TEST_ADS=YES for a TestFlight build."; status=1
   fi
 fi
-if values "$config" | grep -q "3940256099942544"; then
+if [ "$ALLOW_TEST_ADS" != "YES" ] && values "$config" | grep -q "3940256099942544"; then
   echo "error: a Google test ID is in Config.plist"; status=1
 fi
-if values "$info" | grep -q "3940256099942544"; then
+if [ "$ALLOW_TEST_ADS" != "YES" ] && values "$info" | grep -q "3940256099942544"; then
   echo "error: GADApplicationIdentifier is still Google's test app ID"; status=1
 fi
 exit $status

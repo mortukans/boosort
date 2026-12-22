@@ -16,7 +16,7 @@ settings:
     SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated    # new Xcode projects use MainActor; this code expects nonisolated
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: ""                          # the owner's 10-character Apple team ID
+    DEVELOPMENT_TEAM: "QTWDCAAT9P"
 
 packages:
   GoogleMobileAds:

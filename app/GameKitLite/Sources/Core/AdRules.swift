@@ -31,6 +31,11 @@ struct AdRules: Codable, Equatable {
     /// Without it, someone who only plays the endless mode would never see an ad.
     var endlessRunsCountAsLevels: Bool = true
 
+    /// The pass screen opens by itself once, after this many interstitials were shown (MONETIZATION.md test 5: 3 or 6).
+    var passAutoOpenAfterInterstitials: Int = 3
+    /// ...and never before this level of progress.
+    var passAutoOpenFromLevel: Int = 6
+
     /// Guards against a typing mistake in the hosted file. A bad file can make ads rarer, not abusive.
     func sanitised() -> AdRules {
         var copy = self
@@ -43,6 +48,8 @@ struct AdRules: Codable, Equatable {
         copy.appOpenAwaySeconds = max(1_800, copy.appOpenAwaySeconds)
         copy.appOpenFromDay = max(2, copy.appOpenFromDay)
         copy.endlessContinuesPerRun = max(0, copy.endlessContinuesPerRun)
+        copy.passAutoOpenAfterInterstitials = max(1, copy.passAutoOpenAfterInterstitials)
+        copy.passAutoOpenFromLevel = max(6, copy.passAutoOpenFromLevel)
         return copy
     }
 }

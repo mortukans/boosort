@@ -1,6 +1,12 @@
 import StoreKit
 import SwiftUI
 
+// NOT COMPILED. Boo Sort uses Game/App/BooShell.swift (routes, sheets, services.start, scene phase).
+// This old example stays as a reading reference for the order of calls (ads, consent, revive, coins,
+// reminder, review). Its screens would clash with nothing now, but they use kit APIs that other agents
+// may change, so the whole file is switched off.
+#if false
+
 /// EXAMPLE WIRING. It shows the right order of calls for ads, consent, revive, coins, reminder and rating.
 /// Replace the looks with the game's own screens from the prototype and keep the order of the calls.
 ///
@@ -661,3 +667,4 @@ struct SettingsScreen: View {
         }
     }
 }
+#endif

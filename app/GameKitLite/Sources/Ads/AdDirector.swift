@@ -7,6 +7,11 @@ import Foundation
 final class AdDirector: ObservableObject {
     @Published private(set) var isShowingAd = false
     @Published private(set) var isRewardedReady = false
+    /// Interstitials really shown, over the whole life of the install (saved). The pass screen opens itself once
+    /// after the third one (AdRules.passAutoOpenAfterInterstitials).
+    @Published private(set) var interstitialsShown: Int = 0
+    /// True once the pass screen has opened by itself. It never does again.
+    @Published private(set) var passAutoOpened: Bool = false
 
     let ads: AdsManaging
     private let store: Store
@@ -16,6 +21,8 @@ final class AdDirector: ObservableObject {
 
     private var history = AdHistory()
     private var backgroundedAt: Date?
+    private var watchers: Set<AnyCancellable> = []
+    private static let ledgerKey = "kit.ads"
 
     init(ads: AdsManaging, store: Store, config: RemoteConfig, save: SaveStore, analytics: AnalyticsLogging) {
         self.ads = ads
@@ -24,6 +31,27 @@ final class AdDirector: ObservableObject {
         self.save = save
         self.analytics = analytics
         ads.onReadinessChange = { [weak self] in self?.updateReadiness() }
+
+        let ledger = save.value(AdLedger.self, key: AdDirector.ledgerKey) ?? AdLedger()
+        interstitialsShown = ledger.interstitialsShown
+        passAutoOpened = ledger.passAutoOpened
+
+        // Pass jar styles (silver, gold, opal) go back to classic as soon as the pass is not active.
+        // Fires once at start with the last known value, and again whenever StoreKit changes its answer.
+        store.$isPass
+            .removeDuplicates()
+            .sink { [weak save] isPass in
+                guard let save = save else { return }
+                BooPerks.passChanged(isPass: isPass, save: save)
+            }
+            .store(in: &watchers)
+    }
+
+    private func saveLedger() {
+        var ledger = AdLedger()
+        ledger.interstitialsShown = interstitialsShown
+        ledger.passAutoOpened = passAutoOpened
+        save.setValue(ledger, key: AdDirector.ledgerKey)
     }
 
     private func updateReadiness() {
@@ -67,6 +95,10 @@ final class AdDirector: ObservableObject {
     /// Returns true if an ad was really shown.
     @discardableResult
     func levelEnded(_ trigger: AdTrigger, level: Int?) async -> Bool {
+        // A level played with a tried-out jar style is over: the player's own style comes back.
+        if trigger != .levelRevived {
+            BooPerks.endTryOut(save: save)
+        }
         let context = makeContext(currentLevel: level)
         history.clampFutureTimes(now: context.now)
         let decision = AdPacer.interstitial(
@@ -79,12 +111,71 @@ final class AdDirector: ObservableObject {
             let shown = await ads.showInterstitial()
             if shown {
                 history.recordInterstitial(at: Date().timeIntervalSince1970)
+                interstitialsShown += 1
+                saveLedger()
                 analytics.log(.adShown(kind: FullScreenAdKind.interstitial.rawValue, placement: trigger.rawValue))
             } else {
                 analytics.log(.adNotReady(kind: FullScreenAdKind.interstitial.rawValue))
             }
             return shown
         }
+    }
+
+    // MARK: Boo Sort ad moments (MONETIZATION.md). Prefer the GameServices.adBreak... wrappers, which also ask consent.
+
+    /// After the celebration of a won level (journey: its number; daily: nil), before the win panel.
+    /// Returns at once if no ad is allowed or loaded. True if an ad was really shown.
+    @discardableResult
+    func interstitialAfterWin(level: Int?) async -> Bool {
+        return await levelEnded(.levelWon, level: level)
+    }
+
+    /// "Try again" after a fail that was NOT revived. Await it, then restart the level.
+    @discardableResult
+    func interstitialBeforeRetry(level: Int?) async -> Bool {
+        return await levelEnded(.levelFailed, level: level)
+    }
+
+    /// End of an All Night Long run (after Economy.recordEndlessRun), when the player leaves the over panel.
+    @discardableResult
+    func interstitialAfterEndlessRun() async -> Bool {
+        return await levelEnded(.endlessGameOver, level: nil)
+    }
+
+    /// Banner on the play screen: from level 6 of progress, never with the pass or Remove Ads.
+    /// The 50-point space is kept from level 1 (reservedBannerHeight / BannerSlot), so nothing moves.
+    func canShowBanner(level: Int?) -> Bool {
+        return showsBanner(currentLevel: level)
+    }
+
+    /// The rewarded ad itself, without the consent step. Game code should call services.watchRewarded(_:).
+    func rewarded(_ placement: RewardedPlacement) async -> RewardedOutcome {
+        return await watchRewarded(placement)
+    }
+
+    // MARK: The pass screen that opens by itself
+
+    /// True once: after the third interstitial ever shown, from level 6 of progress, never for a paying player.
+    /// Does not change anything; call `markPassAutoOpened()` when the screen really opens.
+    func isPassAutoOpenDue(level: Int?) -> Bool {
+        let rules = config.values.ads
+        guard !passAutoOpened, !store.isPass, !store.hasRemoveAds else { return false }
+        guard interstitialsShown >= rules.passAutoOpenAfterInterstitials else { return false }
+        return progressLevel(currentLevel: level) >= rules.passAutoOpenFromLevel
+    }
+
+    func markPassAutoOpened() {
+        guard !passAutoOpened else { return }
+        passAutoOpened = true
+        saveLedger()
+    }
+
+    /// isPassAutoOpenDue + markPassAutoOpened in one step. True means: open BooSheet.pass(from: "auto") now,
+    /// over the win panel, so closing it leads back to the panel with all its buttons.
+    func takePassAutoOpen(level: Int?) -> Bool {
+        guard isPassAutoOpenDue(level: level) else { return false }
+        markPassAutoOpened()
+        return true
     }
 
     // MARK: Rewarded
@@ -149,5 +240,23 @@ final class AdDirector: ObservableObject {
     func reservedBannerHeight(width: CGFloat) -> CGFloat {
         guard AdPacer.reservesBannerSpace(isPass: store.isPass, hasRemoveAds: store.hasRemoveAds) else { return 0 }
         return ads.bannerHeight(forWidth: width)
+    }
+}
+
+/// What the director keeps between launches.
+struct AdLedger: Codable, Equatable {
+    var interstitialsShown: Int = 0
+    var passAutoOpened: Bool = false
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        interstitialsShown = try box.decodeIfPresent(Int.self, forKey: .interstitialsShown) ?? 0
+        passAutoOpened = try box.decodeIfPresent(Bool.self, forKey: .passAutoOpened) ?? false
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case interstitialsShown, passAutoOpened
     }
 }

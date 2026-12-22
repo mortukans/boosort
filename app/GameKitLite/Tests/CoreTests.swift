@@ -58,21 +58,32 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(economy.coins, before + 1_000)
     }
 
-    func testReplayPaysOnlyNewStars() {
+    /// Boo Sort pays wins with BooPayouts.coinsForWin (BooPayoutsTests), not with the kit's formula.
+    /// Here only what a win saves: the best stars and the highest level finished.
+    func testJourneyWinKeepsBestStarsAndHighestLevel() {
         let save = SaveStore(folder: makeFolder())
         let economy = makeEconomy(save)
-        XCTAssertEqual(economy.recordJourneyWin(level: 1, stars: 2), 20)
-        XCTAssertEqual(economy.recordJourneyWin(level: 1, stars: 2), 0)
-        XCTAssertEqual(economy.recordJourneyWin(level: 1, stars: 3), 5)
+        economy.recordJourneyWin(level: 2, stars: 3)
+        economy.recordJourneyWin(level: 2, stars: 1)
+        economy.recordJourneyWin(level: 1, stars: 2)
+        XCTAssertEqual(save.data.stars[2], 3)
+        XCTAssertEqual(save.data.stars[1], 2)
+        XCTAssertEqual(save.data.highestLevelFinished, 2)
     }
 
-    func testPassHintsComeFirstAndRunOut() {
+    /// Pass hints come first, then the player's own hints. useHint never spends coins on its own (spec M4).
+    func testPassHintsComeFirstAndNeverSpendCoins() {
         let save = SaveStore(folder: makeFolder())
         let economy = makeEconomy(save)
         for _ in 0..<3 {
             XCTAssertEqual(economy.useHint(level: 1, isPass: true), .passFree)
         }
-        XCTAssertEqual(economy.useHint(level: 1, isPass: true), .coins)
+        XCTAssertEqual(economy.freeHintsLeft(isPass: true), 0)
+        economy.addBooster(Economy.hintKey, count: 1)
+        XCTAssertEqual(economy.useHint(level: 1, isPass: true), .inventory)
+        let coins = economy.coins
+        XCTAssertNotEqual(economy.useHint(level: 1, isPass: true), .coins)
+        XCTAssertEqual(economy.coins, coins)
     }
 
     func testDailyStreak() {

@@ -1,6 +1,6 @@
 import XCTest
 
-/// Expected values were computed in Node with the JavaScript mulberry32 (tools/crosscheck.mjs prints them).
+/// Expected values were computed in Node with the JavaScript mulberry32 (tools/verify-rules.mjs checks them against engine.js rng).
 final class SeededRandomTests: XCTestCase {
 
     func testRawValuesMatchJavaScript() {

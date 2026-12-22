@@ -11,6 +11,10 @@ enum HintSource: String {
 @MainActor
 final class Economy: ObservableObject {
     static let hintKey = "hint"
+    /// Same name as BooRules.jarBooster.
+    static let extraJarKey = "extra_jar"
+    /// Small extra save data of the economy (free coins of today), kept in SaveData.blobs.
+    static let extrasKey = "kit.economy"
 
     private let save: SaveStore
     private let config: RemoteConfig
@@ -58,6 +62,18 @@ final class Economy: ObservableObject {
         return true
     }
 
+    /// Generic names for game code: every coin that comes in goes through here (or addCoins), with a reason
+    /// such as "level_win", "daily", "gift", "gift_video", "family_gift", "double_coins", "free_coins".
+    func add(coins amount: Int, reason: String) {
+        addCoins(amount, source: reason)
+    }
+
+    /// Every coin that goes out goes through here (or spendCoins). False and nothing changes if coins are short.
+    @discardableResult
+    func spend(coins amount: Int, for item: String) -> Bool {
+        return spendCoins(amount, item: item)
+    }
+
     /// Coins for a win. The first win pays in full; a replay pays only for stars that are new.
     func coinsForWin(level: Int, stars: Int) -> Int {
         let oldStars = save.data.stars[level]
@@ -66,7 +82,8 @@ final class Economy: ObservableObject {
         return base + newStars * rules.coinsPerStar
     }
 
-    /// Saves the win and returns the coins earned, so the result screen can offer to double them.
+    /// The kit's formula (only new stars pay). Boo Sort does NOT use it: call recordJourneyWin(level:stars:coins:)
+    /// with BooRules.coinsForWin instead. Kept because the kit tests use it.
     @discardableResult
     func recordJourneyWin(level: Int, stars: Int) -> Int {
         let earned = coinsForWin(level: level, stars: stars)
@@ -76,6 +93,24 @@ final class Economy: ObservableObject {
         }
         addCoins(earned, source: "level_win")
         return earned
+    }
+
+    /// True if this level was never won before. For BooRules.coinsForWin(stars:isFirstWin:isHard:).
+    func isFirstWin(level: Int) -> Bool {
+        return save.data.stars[level] == nil
+    }
+
+    /// Boo Sort's version: saves stars and progress and pays exactly `coins`, which the game works out with
+    /// BooRules.coinsForWin (replay pays a third, hard levels +15). Call `isFirstWin(level:)` BEFORE this.
+    /// Returns the coins paid, so the win panel can offer to double them.
+    @discardableResult
+    func recordJourneyWin(level: Int, stars: Int, coins: Int) -> Int {
+        save.update { data in
+            data.stars[level] = max(stars, data.stars[level] ?? 0)
+            data.highestLevelFinished = max(level, data.highestLevelFinished)
+        }
+        addCoins(coins, source: "level_win")
+        return max(0, coins)
     }
 
     /// Returns true for a new best score.
@@ -115,7 +150,10 @@ final class Economy: ObservableObject {
         return max(0, rules.passFreeHintsPerDay - usedToday)
     }
 
-    /// Takes a hint from the best source. Returns nil when the player has none and cannot pay: then offer a rewarded ad.
+    /// Takes a hint from the best source: the pass holder's free hints of today, then the hint stock.
+    /// Returns nil when there is none: then open "Need more?" (buy 3 for coins with `buyHintPack()`,
+    /// or one for a rewarded video). Boo Sort's design: a hint NEVER spends coins by itself.
+    /// (`HintSource.coins` stays only so old callers still compile; it is never returned.)
     func useHint(level: Int, isPass: Bool, now: Date = Date()) -> HintSource? {
         let source: HintSource
         if freeHintsLeft(isPass: isPass, now: now) > 0 {
@@ -131,13 +169,42 @@ final class Economy: ObservableObject {
         } else if count(of: Economy.hintKey) > 0 {
             save.update { $0.boosters[Economy.hintKey, default: 0] -= 1 }
             source = .inventory
-        } else if spendCoins(rules.hintCost, item: "hint") {
-            source = .coins
         } else {
             return nil
         }
         analytics.log(.hintUsed(level: level, source: source.rawValue))
         return source
+    }
+
+    /// All hints the player can use now: today's free pass hints plus the stock.
+    func hintsAvailable(isPass: Bool, now: Date = Date()) -> Int {
+        return freeHintsLeft(isPass: isPass, now: now) + count(of: Economy.hintKey)
+    }
+
+    // MARK: Packs of three (Boo Sort: 3 hints for 100, 3 extra jars for 240; prices in remote_config.json)
+
+    var hintPackPrice: Int { return rules.hintCost }
+    var jarPackPrice: Int { return rules.boosterCost }
+    var packSize: Int { return max(1, rules.packSize) }
+
+    /// Spends `hintPackPrice` and adds `packSize` hints. False and nothing changes if coins are short.
+    @discardableResult
+    func buyHintPack() -> Bool {
+        return buyPack(Economy.hintKey, count: packSize, price: hintPackPrice)
+    }
+
+    /// Spends `jarPackPrice` and adds `packSize` extra jars. False and nothing changes if coins are short.
+    @discardableResult
+    func buyJarPack() -> Bool {
+        return buyPack(Economy.extraJarKey, count: packSize, price: jarPackPrice)
+    }
+
+    /// Any booster pack for coins.
+    @discardableResult
+    func buyPack(_ booster: String, count: Int, price: Int) -> Bool {
+        guard count > 0, spendCoins(price, item: "\(booster)_x\(count)") else { return false }
+        addBooster(booster, count: count)
+        return true
     }
 
     // MARK: Gifts
@@ -164,6 +231,48 @@ final class Economy: ObservableObject {
         }
         addCoins(amount, source: "daily_gift")
         return amount
+    }
+
+    /// Pays today's gift once, with the amount the game decides (Boo Sort: BooRules, 30).
+    /// Returns the amount, or 0 if it was already taken. For "60 with a video" pay the same amount again with
+    /// add(coins:reason: "gift_video") after an `.earned` rewarded ad.
+    func claimDailyGift(amount: Int, now: Date = Date()) -> Int {
+        guard isDailyGiftReady(now: now) else { return 0 }
+        let today = DayClock.key(for: now)
+        save.update { data in
+            data.lastGiftKey = today
+            data.giftIndex += 1
+        }
+        addCoins(amount, source: "daily_gift")
+        return max(0, amount)
+    }
+
+    // MARK: Free coins in the shop (rewarded, a few a day)
+
+    private var extras: EconomyExtras {
+        return save.value(EconomyExtras.self, key: Economy.extrasKey) ?? EconomyExtras()
+    }
+
+    func freeCoinsLeft(perDay: Int, now: Date = Date()) -> Int {
+        let current = extras
+        let used = current.freeCoinsKey == DayClock.key(for: now) ? current.freeCoinsUsed : 0
+        return max(0, perDay - used)
+    }
+
+    /// Call only after an `.earned` rewarded ad. Pays `amount` if today's limit is not reached; returns what was paid.
+    @discardableResult
+    func claimFreeCoins(_ amount: Int, perDay: Int, now: Date = Date()) -> Int {
+        guard freeCoinsLeft(perDay: perDay, now: now) > 0 else { return 0 }
+        let today = DayClock.key(for: now)
+        var next = extras
+        if next.freeCoinsKey != today {
+            next.freeCoinsKey = today
+            next.freeCoinsUsed = 0
+        }
+        next.freeCoinsUsed += 1
+        save.setValue(next, key: Economy.extrasKey)
+        addCoins(amount, source: "free_coins")
+        return max(0, amount)
     }
 
     /// The pass holder's daily coins. Returns 0 if not a pass holder or already paid today.
@@ -214,5 +323,23 @@ final class Economy: ObservableObject {
         }
         analytics.log(.coinsEarned(amount: amount, source: "purchase"))
         return save.flush()
+    }
+}
+
+/// Small economy facts that the shared SaveData has no field for. A missing field keeps its start value.
+struct EconomyExtras: Codable, Equatable {
+    var freeCoinsKey: String = ""
+    var freeCoinsUsed: Int = 0
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        freeCoinsKey = try box.decodeIfPresent(String.self, forKey: .freeCoinsKey) ?? ""
+        freeCoinsUsed = try box.decodeIfPresent(Int.self, forKey: .freeCoinsUsed) ?? 0
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case freeCoinsKey, freeCoinsUsed
     }
 }

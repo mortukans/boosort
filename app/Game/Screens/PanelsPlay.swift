@@ -1,0 +1,953 @@
+import SwiftUI
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Play panels: pause (10), win (12), fail (13), need more (14), new twist (09),
+// endless over (18), daily reminder. Owner: agent B.
+// Panels: at most 352 pt wide, radius 34, pink ribbon half above the edge (SCREENS.md).
+// ─────────────────────────────────────────────────────────────────────────────
+
+extension Theme {
+    /// A token color by path ("colors.panelTop"), or the fallback.
+    func bpColor(_ path: String, _ fallback: Color) -> Color {
+        return color(path: path) ?? fallback
+    }
+}
+
+// MARK: - Buttons
+
+enum BPButtonKind {
+    case primary, violet, teal
+
+    var key: String {
+        switch self {
+        case .primary: return "primary"
+        case .violet: return "violet"
+        case .teal: return "teal"
+        }
+    }
+}
+
+/// The candy button from the prototype: three-stop gradient, darker lip below, sinks when pressed.
+struct BPButtonStyle: ButtonStyle {
+    let theme: Theme
+    var kind: BPButtonKind = .primary
+    var height: CGFloat = 62
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isDown = configuration.isPressed
+        let base = "colors.button.\(kind.key)"
+        let top = theme.bpColor("\(base).top", Color(red: 1, green: 0.88, blue: 0.48))
+        let mid = theme.bpColor("\(base).mid", Color(red: 1, green: 0.74, blue: 0.21))
+        let bottom = theme.bpColor("\(base).bottom", Color(red: 1, green: 0.6, blue: 0.12))
+        let lip = theme.bpColor("\(base).lip", Color(red: 0.66, green: 0.26, blue: 0))
+        let text = theme.bpColor("\(base).text", Color(red: 0.24, green: 0.1, blue: 0))
+        let shape = RoundedRectangle(cornerRadius: min(28, height * 0.42), style: .continuous)
+        return configuration.label
+            .font(theme.font(.display, size: min(24, height * 0.36)))
+            .foregroundStyle(text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(
+                shape
+                    .fill(LinearGradient(colors: [top, mid, bottom], startPoint: .top, endPoint: .bottom))
+                    .overlay(alignment: .top) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.32))
+                            .frame(height: height * 0.14)
+                            .padding(.horizontal, height * 0.3)
+                            .padding(.top, height * 0.08)
+                    }
+            )
+            .offset(y: isDown ? 4 : 0)
+            .background(shape.fill(lip).offset(y: 6))
+            .padding(.bottom, 6)
+            .scaleEffect(isDown ? 0.97 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.55), value: isDown)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Text with an optional picture in front (video, coin).
+struct BPButtonLabel: View {
+    let text: String
+    var icon: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let icon = icon {
+                Image(icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
+            }
+            Text(text)
+        }
+    }
+}
+
+/// 48-pt square violet button of the header: pause, restart, home, close.
+struct BPIconButton: View {
+    @Environment(\.theme) private var theme
+    let systemName: String?
+    let imageName: String?
+    let label: String
+    var drawsPause = false
+    var size: CGFloat = 48
+    let action: () -> Void
+
+    init(systemName: String?, imageName: String?, label: String, drawsPause: Bool = false, size: CGFloat = 48,
+         action: @escaping () -> Void) {
+        self.systemName = systemName
+        self.imageName = imageName
+        self.label = label
+        self.drawsPause = drawsPause
+        self.size = size
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if drawsPause {
+                    HStack(spacing: size * 0.13) {
+                        RoundedRectangle(cornerRadius: 2.5).fill(Color.white).frame(width: size * 0.15, height: size * 0.5)
+                        RoundedRectangle(cornerRadius: 2.5).fill(Color.white).frame(width: size * 0.15, height: size * 0.5)
+                    }
+                } else if let imageName = imageName {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: size * 0.66, height: size * 0.66)
+                } else if let systemName = systemName {
+                    Image(systemName: systemName)
+                        .font(.system(size: size * 0.42, weight: .black))
+                        .foregroundStyle(Color.white)
+                }
+            }
+            .frame(width: size, height: size)
+        }
+        .buttonStyle(BPSquareButtonStyle(theme: theme, size: size))
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityLabel(label)
+    }
+}
+
+struct BPSquareButtonStyle: ButtonStyle {
+    let theme: Theme
+    let size: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isDown = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: size * 0.375, style: .continuous)
+        let top = theme.bpColor("colors.button.violet.top", Color(red: 0.66, green: 0.54, blue: 1))
+        let bottom = theme.bpColor("colors.button.violet.bottom", Color(red: 0.38, green: 0.22, blue: 0.84))
+        let lip = theme.bpColor("colors.button.violet.lip", Color(red: 0.22, green: 0.1, blue: 0.58))
+        return configuration.label
+            .background(shape.fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)))
+            .offset(y: isDown ? 3 : 0)
+            .background(shape.fill(lip).offset(y: 5))
+            .padding(.bottom, 5)
+            .scaleEffect(isDown ? 0.95 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isDown)
+            .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Panel frame
+
+struct BPPanelFrame<Content: View>: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let onClose: (() -> Void)?
+    let content: Content
+
+    init(title: String, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.onClose = onClose
+        self.content = content()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        return VStack(spacing: 0) {
+            content
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 50)
+        .padding(.bottom, 22)
+        .frame(maxWidth: 352)
+        .background(
+            shape.fill(LinearGradient(
+                colors: [
+                    theme.bpColor("colors.panelTop", Color(red: 0.42, green: 0.28, blue: 0.85)),
+                    theme.bpColor("colors.panelMid", Color(red: 0.26, green: 0.16, blue: 0.62)),
+                    theme.bpColor("colors.panelBottom", Color(red: 0.18, green: 0.1, blue: 0.45))
+                ],
+                startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(shape.strokeBorder(theme.bpColor("colors.panelBorder", Color(red: 0.6, green: 0.49, blue: 0.97)), lineWidth: 4))
+        .background(shape.fill(theme.bpColor("colors.panelOuter", Color(red: 0.17, green: 0.08, blue: 0.44))).padding(-4))
+        .overlay(alignment: .top) {
+            ribbon.offset(y: -30)
+        }
+        .overlay(alignment: .topTrailing) {
+            if let onClose = onClose {
+                BPIconButton(systemName: "xmark", imageName: nil, label: L("btn.close"), size: 52, action: onClose)
+                    .offset(x: 12, y: -16)
+            }
+        }
+        .padding(.horizontal, 19)
+        .padding(.top, 30)
+    }
+
+    private var ribbon: some View {
+        let top = theme.bpColor("colors.ribbon.top", Color(red: 1, green: 0.56, blue: 0.75))
+        let mid = theme.bpColor("colors.ribbon.mid", Color(red: 0.93, green: 0.25, blue: 0.55))
+        let bottom = theme.bpColor("colors.ribbon.bottom", Color(red: 0.83, green: 0.16, blue: 0.47))
+        let lip = theme.bpColor("colors.ribbon.lip", Color(red: 0.54, green: 0.07, blue: 0.31))
+        return Text(title)
+            .font(theme.font(.display, size: 25))
+            .foregroundStyle(theme.color(.text))
+            .shadow(color: lip.opacity(0.8), radius: 0, x: 0, y: 2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 30)
+            .frame(height: 60)
+            .background(Capsule().fill(LinearGradient(colors: [top, mid, bottom], startPoint: .top, endPoint: .bottom)))
+            .background(Capsule().fill(lip).offset(y: 5))
+            .padding(.horizontal, 36)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Soft colored light behind a hero picture.
+struct BPHalo: View {
+    var color: Color = Color(red: 1, green: 0.78, blue: 0.35)
+    var size: CGFloat = 260
+
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(colors: [color.opacity(0.55), color.opacity(0)], center: .center,
+                                 startRadius: 0, endRadius: size / 2))
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Body text of a panel.
+struct BPPanelText: View {
+    @Environment(\.theme) private var theme
+    let text: String
+    var size: CGFloat = 18
+
+    var body: some View {
+        Text(text)
+            .font(theme.font(.body, size: size))
+            .foregroundStyle(theme.color(.text))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Small line under the buttons for "No video right now" and similar.
+struct BPPanelNote: View {
+    @Environment(\.theme) private var theme
+    let text: String?
+
+    var body: some View {
+        if let text = text {
+            Text(text)
+                .font(theme.font(.bodyBold, size: 15))
+                .foregroundStyle(theme.color(.textSoft))
+                .multilineTextAlignment(.center)
+                .padding(.top, 10)
+                .transition(.opacity)
+        }
+    }
+}
+
+/// The round switch of the pause and settings panels.
+struct BPSwitch: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack {
+                Text(title)
+                    .font(theme.font(.bodyBold, size: 19))
+                    .foregroundStyle(theme.color(.text))
+                Spacer()
+                ZStack(alignment: isOn ? .trailing : .leading) {
+                    Capsule()
+                        .fill(isOn
+                              ? theme.bpColor("colors.button.teal.mid", Color(red: 0.25, green: 0.86, blue: 0.78))
+                              : Color.black.opacity(0.35))
+                        .overlay(Capsule().strokeBorder(theme.bpColor("colors.line", Color.purple), lineWidth: 2))
+                    Circle()
+                        .fill(Color(red: 0.94, green: 0.92, blue: 1))
+                        .padding(5)
+                }
+                .frame(width: 64, height: 38)
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isOn)
+            }
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+// MARK: - 10 Pause
+
+struct BooPausePanel: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var save: SaveStore
+    let showsRestart: Bool
+    let onResume: () -> Void
+    let onRestart: () -> Void
+    let onHome: () -> Void
+    let onRules: () -> Void
+
+    var body: some View {
+        BPPanelFrame(title: L("pause.title"), onClose: onResume) {
+            VStack(spacing: 0) {
+                BPSwitch(title: L("pause.sound"), isOn: setting(\.soundOn))
+                divider
+                BPSwitch(title: L("pause.music"), isOn: setting(\.musicOn))
+                divider
+                BPSwitch(title: L("pause.haptics"), isOn: setting(\.hapticsOn))
+            }
+            .padding(.horizontal, 16)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.black.opacity(0.14)))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(theme.bpColor("colors.line", Color.purple), lineWidth: 2))
+            .padding(.bottom, 20)
+
+            Button(action: onResume) { Text(L("btn.resume")) }
+                .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 64))
+            HStack(spacing: 14) {
+                if showsRestart {
+                    Button(action: onRestart) { Text(L("btn.restart")) }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .violet, height: 54))
+                }
+                Button(action: onHome) { Text(L("btn.home")) }
+                    .buttonStyle(BPButtonStyle(theme: theme, kind: .violet, height: 54))
+            }
+            .padding(.top, 10)
+            Button(action: onRules) {
+                Text(L("pause.rules"))
+                    .font(theme.font(.display, size: 19))
+                    .foregroundStyle(Color(red: 0.84, green: 0.76, blue: 1))
+                    .underline()
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+        }
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(theme.bpColor("colors.line", Color.purple).opacity(0.6))
+            .frame(height: 2)
+            .padding(.horizontal, -16)
+    }
+
+    private func setting(_ path: WritableKeyPath<GameSettings, Bool>) -> Binding<Bool> {
+        let save = self.save
+        return Binding(
+            get: { save.data.settings[keyPath: path] },
+            set: { isOn in save.update { $0.settings[keyPath: path] = isOn } }
+        )
+    }
+}
+
+// MARK: - 12 Win
+
+struct BPStarsRow: View {
+    let stars: Int
+    @State private var shown = 0
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            star(1, size: 74)
+            star(2, size: 92).offset(y: -18)
+            star(3, size: 74)
+        }
+        .padding(.top, 18)
+        .onAppear {
+            if UIAccessibility.isReduceMotionEnabled {
+                shown = stars
+                return
+            }
+            for index in 1...3 where index <= stars {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26 * Double(index)) {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { shown = index }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(stars) / 3")
+    }
+
+    private func star(_ index: Int, size: CGFloat) -> some View {
+        let earned = index <= stars
+        let visible = earned && index <= shown
+        return ZStack {
+            // An empty star is dark and smaller, so 1, 2 and 3 stars never look alike.
+            Image("icon_star0")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.86, height: size * 0.86)
+                .opacity(0.7)
+            if earned {
+                Image("icon_star")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size, height: size)
+                    .shadow(color: Color(red: 1, green: 0.85, blue: 0.3).opacity(0.7), radius: 10)
+                    .scaleEffect(visible ? 1 : 2.4)
+                    .rotationEffect(.degrees(visible ? 0 : -40))
+                    .opacity(visible ? 1 : 0)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct BooWinPanel: View {
+    @Environment(\.theme) private var theme
+    let info: BooWinInfo
+    let didDouble: Bool
+    let isBusy: Bool
+    let note: String?
+    let onNext: () -> Void
+    let onDouble: () -> Void
+    let onHome: () -> Void
+
+    private var coinsShown: Int { return didDouble ? info.coins * 2 : info.coins }
+
+    var body: some View {
+        VStack(spacing: -34) {
+            heroGhosts.zIndex(0)
+            BPPanelFrame(title: L(info.stars >= 3 ? "win.perfect" : "win.title")) {
+                BPStarsRow(stars: info.stars)
+                Text(info.isDaily ? L("win.daily") : L("win.sub", n: info.level))
+                    .font(theme.font(.display, size: 22))
+                    .foregroundStyle(theme.color(.text))
+                    .padding(.top, 12)
+                    .multilineTextAlignment(.center)
+                if let line = movesLine {
+                    Text(line)
+                        .font(theme.font(.body, size: 17))
+                        .foregroundStyle(theme.color(.text))
+                }
+                if info.coins > 0 {
+                    HStack(spacing: 8) {
+                        Image("icon_coin").resizable().scaledToFit().frame(width: 46, height: 46)
+                        Text("+\(coinsShown)")
+                            .font(theme.font(.display, size: 31))
+                            .foregroundStyle(theme.bpColor("colors.gold", Color.yellow))
+                            .contentTransition(.numericText())
+                    }
+                    .padding(.top, 10)
+                    .animation(.easeOut(duration: 0.7), value: coinsShown)
+                }
+                if info.isDaily {
+                    Text(L("win.streak", n: info.streak))
+                        .font(theme.font(.bodyBold, size: 17))
+                        .foregroundStyle(theme.color(.text))
+                        .padding(.vertical, 12)
+                } else {
+                    roomBar.padding(.vertical, 14)
+                }
+                VStack(spacing: 10) {
+                    Button(action: onNext) { Text(info.isDaily ? L("btn.home") : L("btn.next")) }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 66))
+                    if info.coins > 0 && !didDouble {
+                        Button(action: onDouble) { BPButtonLabel(text: L("win.double"), icon: "icon_video") }
+                            .buttonStyle(BPButtonStyle(theme: theme, kind: .teal, height: 58))
+                    }
+                }
+                .disabled(isBusy)
+                BPPanelNote(text: note)
+            }
+            .zIndex(1)
+        }
+    }
+
+    private var movesLine: String? {
+        var parts: [String] = []
+        if let moves = info.moves { parts.append(L("win.moves", n: moves)) }
+        if let best = info.best { parts.append(L("win.best", n: best)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var heroGhosts: some View {
+        let ids = info.families
+        return HStack(alignment: .top, spacing: -6) {
+            ghost(ids.count > 0 ? ids[0] : "ember", height: 106).padding(.top, 26)
+            ghost(ids.count > 1 ? ids[1] : "dot", height: 128)
+            ghost(ids.count > 2 ? ids[2] : "merlo", height: 106).padding(.top, 26)
+        }
+        .frame(height: 150)
+        .accessibilityHidden(true)
+    }
+
+    private func ghost(_ id: String, height: CGFloat) -> some View {
+        Image("ghost_\(id)_free_happy")
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+    }
+
+    private var roomBar: some View {
+        VStack(spacing: 8) {
+            Text(info.roomLine)
+                .font(theme.font(.bodyBold, size: 15))
+                .foregroundStyle(theme.color(.text))
+                .multilineTextAlignment(.center)
+            GeometryReader { bar in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(red: 0.09, green: 0.04, blue: 0.27))
+                    Capsule()
+                        .fill(LinearGradient(colors: [Color(red: 1, green: 0.84, blue: 0.4), Color(red: 1, green: 0.6, blue: 0.12)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: max(14, bar.size.width * CGFloat(info.roomProgress)))
+                }
+            }
+            .frame(height: 16)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(red: 0.09, green: 0.04, blue: 0.27).opacity(0.5)))
+    }
+}
+
+// MARK: - Daily reminder (after a daily win)
+
+struct BooReminderPanel: View {
+    @Environment(\.theme) private var theme
+    let isBusy: Bool
+    let onYes: () -> Void
+    let onNo: () -> Void
+
+    var body: some View {
+        BPPanelFrame(title: L("daily.title")) {
+            ZStack {
+                BPHalo(color: Color(red: 1, green: 0.63, blue: 0.27), size: 220)
+                Image("ghost_pip_free_happy").resizable().scaledToFit().frame(height: 130)
+            }
+            .frame(height: 150)
+            BPPanelText(text: BooPlayCopy.text("reminder.body", "Want a reminder when tomorrow's puzzle is ready?"))
+                .padding(.vertical, 14)
+            VStack(spacing: 10) {
+                Button(action: onYes) { Text(BooPlayCopy.text("reminder.yes", "Yes, please")) }
+                    .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 60))
+                Button(action: onNo) { Text(BooPlayCopy.text("reminder.no", "No thanks")) }
+                    .buttonStyle(BPButtonStyle(theme: theme, kind: .violet, height: 54))
+            }
+            .disabled(isBusy)
+        }
+    }
+}
+
+// MARK: - 13 Fail
+
+struct BooFailPanel: View {
+    @Environment(\.theme) private var theme
+    let families: [String]
+    let canRevive: Bool
+    let showsVideo: Bool
+    let reviveCoins: Int
+    let canTakeBack: Bool
+    let isBusy: Bool
+    let note: String?
+    let onVideo: () -> Void
+    let onCoins: () -> Void
+    let onRetry: () -> Void
+    let onTakeBack: () -> Void
+
+    var body: some View {
+        BPPanelFrame(title: L("fail.title"), onClose: canTakeBack ? onTakeBack : nil) {
+            ZStack {
+                BPHalo(color: Color(red: 0.47, green: 0.59, blue: 1), size: 280)
+                HStack(alignment: .top, spacing: 0) {
+                    worried(families.count > 0 ? families[0] : "ember", height: 100).padding(.top, 34)
+                    worried(families.count > 1 ? families[1] : "rex", height: 128)
+                    worried(families.count > 2 ? families[2] : "dot", height: 100).padding(.top, 34)
+                }
+            }
+            .frame(height: 170)
+            .accessibilityHidden(true)
+            BPPanelText(text: L("fail.body"))
+                .padding(.top, 12)
+                .padding(.bottom, 18)
+            VStack(spacing: 10) {
+                if canRevive && showsVideo {
+                    Button(action: onVideo) { BPButtonLabel(text: L("fail.revive"), icon: "icon_video") }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .teal, height: 66))
+                }
+                if canRevive {
+                    Button(action: onCoins) { BPButtonLabel(text: L("fail.coins", n: reviveCoins), icon: "icon_coin") }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 58))
+                }
+                Button(action: onRetry) { Text(L("fail.retry")) }
+                    .buttonStyle(BPButtonStyle(theme: theme, kind: canRevive ? .violet : .primary, height: canRevive ? 58 : 66))
+            }
+            .disabled(isBusy)
+            BPPanelNote(text: note)
+        }
+    }
+
+    private func worried(_ id: String, height: CGFloat) -> some View {
+        Image("ghost_\(id)_free_worried")
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+    }
+}
+
+// MARK: - 18 Endless over
+
+struct BooEndlessOverPanel: View {
+    @Environment(\.theme) private var theme
+    let info: BooOverInfo
+    let canContinue: Bool
+    let isBusy: Bool
+    let note: String?
+    let onContinue: () -> Void
+    let onAgain: () -> Void
+    let onHome: () -> Void
+
+    var body: some View {
+        BPPanelFrame(title: L("over.title")) {
+            ZStack {
+                BPHalo(color: Color(red: 1, green: 0.7, blue: 0.5), size: 260)
+                Image("ghost_nap_free_sleep").resizable().scaledToFit().frame(height: 150)
+            }
+            .frame(height: 170)
+            .accessibilityHidden(true)
+            BPPanelText(text: L("over.body", n: info.families))
+                .padding(.top, 8)
+            HStack(spacing: 30) {
+                number(title: L("over.score"), value: info.score, color: theme.bpColor("colors.gold", Color.yellow))
+                number(title: info.isNewBest ? L("over.new") : L("over.best"), value: info.best, color: theme.color(.text))
+            }
+            .padding(.vertical, 14)
+            VStack(spacing: 10) {
+                if canContinue {
+                    Button(action: onContinue) { BPButtonLabel(text: L("over.revive"), icon: "icon_video") }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .teal, height: 66))
+                }
+                Button(action: onAgain) { Text(L("over.again")) }
+                    .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: canContinue ? 58 : 66))
+                Button(action: onHome) { Text(L("btn.home")) }
+                    .buttonStyle(BPButtonStyle(theme: theme, kind: .violet, height: 58))
+            }
+            .disabled(isBusy)
+            BPPanelNote(text: note)
+        }
+    }
+
+    private func number(title: String, value: Int, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(theme.font(.bodyBold, size: 18))
+                .foregroundStyle(theme.color(.text))
+            Text("\(value)")
+                .font(theme.font(.display, size: 36))
+                .foregroundStyle(color)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - 09 New twist
+
+/// "Something new": a small still picture of the twist, its name and one sentence. Shown once per twist.
+struct BooTwistPanel: View {
+    @Environment(\.theme) private var theme
+    let twist: String
+    let onDone: () -> Void
+
+    var body: some View {
+        BPPanelFrame(title: L("new.title")) {
+            ZStack {
+                BPHalo(color: Color(red: 1, green: 0.75, blue: 0.4), size: 280)
+                demo
+            }
+            .frame(height: 200)
+            .accessibilityHidden(true)
+            Text(L("new.\(twist).t"))
+                .font(theme.font(.display, size: 25))
+                .foregroundStyle(theme.color(.text))
+                .padding(.top, 8)
+            BPPanelText(text: L("new.\(twist).b"))
+                .padding(.top, 4)
+                .padding(.bottom, 20)
+            Button(action: onDone) { Text(L("btn.gotit")).padding(.horizontal, 20) }
+                .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 62))
+                .frame(maxWidth: 190)
+        }
+    }
+
+    /// Two jars on a little shelf, drawn from the jar and ghost pictures.
+    private var demo: some View {
+        let tall = twist == "tall"
+        return VStack(spacing: -4) {
+            HStack(alignment: .bottom, spacing: 22) {
+                jar(ghosts: leftGhosts, capacity: tall ? 5 : 4, badge: leftBadge)
+                jar(ghosts: rightGhosts, capacity: 4, badge: nil)
+            }
+            RoundedRectangle(cornerRadius: 6)
+                .fill(LinearGradient(colors: [Color(red: 0.71, green: 0.4, blue: 0.48), Color(red: 0.43, green: 0.23, blue: 0.36)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 200, height: 14)
+        }
+    }
+
+    private var leftGhosts: [String] {
+        switch twist {
+        case "sleep": return ["ghost_asleep_stack", "ghost_dot_stack_idle", "ghost_ember_stack_idle"]
+        case "shy": return ["ghost_rex_stack_worried", "ghost_ember_stack_idle", "ghost_ember_stack_idle"]
+        case "tall": return ["ghost_rosie_stack_idle", "ghost_rosie_stack_idle", "ghost_dot_stack_idle", "ghost_ember_stack_idle", "ghost_ember_stack_idle"]
+        case "only": return ["ghost_dot_stack_idle", "ghost_dot_stack_idle"]
+        default: return ["ghost_rosie_stack_idle", "ghost_dot_stack_idle", "ghost_ember_stack_idle"]
+        }
+    }
+
+    private var rightGhosts: [String] {
+        switch twist {
+        case "sleep", "only": return ["ghost_dot_stack_happy", "ghost_dot_stack_happy"]
+        case "lid": return ["ghost_dot_stack_idle"]
+        default: return ["ghost_merlo_stack_idle", "ghost_merlo_stack_idle", "ghost_merlo_stack_idle"]
+        }
+    }
+
+    private var leftBadge: String? {
+        switch twist {
+        case "lock": return "icon_lock"
+        case "lid": return "icon_lid"
+        case "only": return "icon_key"
+        default: return nil
+        }
+    }
+
+    private func jar(ghosts: [String], capacity: Int, badge: String?) -> some View {
+        let back = capacity == 5 ? "jar_classic_5_back" : "jar_classic_4_back"
+        let front = capacity == 5 ? "jar_classic_5_front" : "jar_classic_4_front"
+        let height: CGFloat = capacity == 5 ? 184 : 150
+        return ZStack(alignment: .bottom) {
+            Image(back).resizable().scaledToFit()
+            VStack(spacing: -10) {
+                ForEach(Array(ghosts.enumerated()), id: \.offset) { item in
+                    Image(item.element).resizable().scaledToFit().frame(width: 54, height: 40)
+                }
+            }
+            .padding(.bottom, 10)
+            Image(front).resizable().scaledToFit()
+        }
+        .frame(width: 78, height: height)
+        .overlay(alignment: badge == "icon_lid" ? .top : .center) {
+            if let badge = badge {
+                Image(badge)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 50, height: 50)
+                    .offset(y: badge == "icon_lid" ? -18 : 0)
+            }
+        }
+    }
+}
+
+// MARK: - 14 Need more?
+
+/// Shown by BooShell as a sheet for `.needMore(what)`: what = "hints" | "jars" | "undo" | "coins" (singular works too).
+/// Offers one for a rewarded video, three for coins, or the shop.
+struct BooNeedMorePanel: View {
+    @EnvironmentObject var nav: BooNav
+    @EnvironmentObject var services: GameServices
+    @Environment(\.theme) private var theme
+
+    let what: String
+    @State private var isBusy = false
+    @State private var note: String?
+
+    init(what: String) {
+        self.what = what
+    }
+
+    private enum Kind {
+        case hint, jar, undo, coins
+    }
+
+    private var kind: Kind {
+        let key = what.lowercased()
+        if key.hasPrefix("hint") { return .hint }
+        if key.hasPrefix("jar") || key.hasPrefix("extra") { return .jar }
+        if key.hasPrefix("undo") { return .undo }
+        return .coins
+    }
+
+    private var picture: String {
+        switch kind {
+        case .hint: return "icon_bulb"
+        case .jar: return "icon_jar_plus"
+        case .undo: return "icon_undo"
+        case .coins: return "icon_coins2"
+        }
+    }
+
+    private var bodyText: String {
+        switch kind {
+        case .hint: return L("refill.hint")
+        case .jar: return L("refill.jar")
+        case .undo: return L("refill.undo")
+        case .coins: return L("toast.nocoins")
+        }
+    }
+
+    private var placement: RewardedPlacement {
+        switch kind {
+        case .hint: return .hint
+        case .jar: return .booster
+        case .undo: return .undo
+        case .coins: return .freeCoins
+        }
+    }
+
+    private var showsVideo: Bool {
+        guard services.config.values.ads.rewardedEnabled else { return false }
+        if kind == .coins {
+            return services.economy.freeCoinsLeft(perDay: BooRules.freeCoinsPerDay) > 0
+        }
+        return true
+    }
+
+    private var videoTitle: String {
+        switch kind {
+        case .undo: return L("refill.video3")
+        case .coins: return L("toast.coins", n: BooRules.freeCoins)
+        case .hint, .jar: return L("refill.video")
+        }
+    }
+
+    /// Price of three, or nil when there is no coin offer.
+    private var packPrice: Int? {
+        switch kind {
+        case .hint: return BooRules.hintPackPrice
+        case .jar: return BooRules.jarPackPrice
+        case .undo, .coins: return nil
+        }
+    }
+
+    var body: some View {
+        // BooShell draws the scrim behind sheets.
+        VStack {
+            BPPanelFrame(title: L("refill.title"), onClose: { close() }) {
+                ZStack {
+                    BPHalo(color: Color(red: 1, green: 0.85, blue: 0.45), size: 240)
+                    Image(picture).resizable().scaledToFit().frame(height: 130)
+                }
+                .frame(height: 150)
+                .accessibilityHidden(true)
+                BPPanelText(text: bodyText)
+                    .padding(.top, 8)
+                    .padding(.bottom, 18)
+                VStack(spacing: 10) {
+                    if showsVideo {
+                        Button {
+                            Task { await watch() }
+                        } label: {
+                            BPButtonLabel(text: videoTitle, icon: "icon_video")
+                        }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .teal, height: 66))
+                    }
+                    if let price = packPrice {
+                        Button {
+                            buyThree(price: price)
+                        } label: {
+                            BPButtonLabel(text: L("refill.coins", n: price), icon: "icon_coin")
+                        }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 60))
+                    }
+                    if kind == .coins || note != nil {
+                        Button {
+                            openShop()
+                        } label: {
+                            BPButtonLabel(text: L("shop.title"), icon: "icon_bag")
+                        }
+                        .buttonStyle(BPButtonStyle(theme: theme, kind: kind == .coins ? .primary : .violet, height: 58))
+                    }
+                }
+                .disabled(isBusy)
+                BPPanelNote(text: note)
+            }
+        }
+        .environment(\.theme, services.theme)
+        .onAppear {
+            services.audio.play(.popup)
+            if showsVideo {
+                services.analytics.log(.rewardedOffered(placement: placement.rawValue))
+            }
+        }
+    }
+
+    private func watch() async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        switch await services.watchRewarded(placement) {
+        case .earned:
+            switch kind {
+            case .hint:
+                services.economy.addBooster(Economy.hintKey, count: 1)
+            case .jar:
+                services.economy.addBooster(BooRules.jarBooster, count: 1)
+            case .undo:
+                NotificationCenter.default.post(name: .booGrantUndos, object: nil, userInfo: ["count": 3])
+            case .coins:
+                let paid = services.economy.claimFreeCoins(BooRules.freeCoins, perDay: BooRules.freeCoinsPerDay)
+                if paid == 0 { note = L("home.done") }
+            }
+            services.audio.play(.coin)
+            close()
+        case .closedEarly:
+            note = BooPlayCopy.closedEarly
+        case .notAvailable:
+            note = BooPlayCopy.noVideo
+        }
+    }
+
+    private func buyThree(price: Int) {
+        guard !isBusy else { return }
+        services.audio.play(.button)
+        let bought = kind == .hint ? services.economy.buyHintPack() : services.economy.buyJarPack()
+        guard bought else {
+            note = L("toast.nocoins")
+            return
+        }
+        services.audio.play(.coin)
+        close()
+    }
+
+    private func openShop() {
+        services.audio.play(.button)
+        nav.go(.shop)
+    }
+
+    private func close() {
+        guard !isBusy else { return }
+        nav.dismissSheet()
+    }
+}

@@ -1,20 +1,25 @@
 import Combine
 import Foundation
 
-/// Coins, hints and gifts. The defaults are starting values; each game's DESIGN.md may set its own in remote_config.json.
+/// Coins, hints and gifts. The defaults are Boo Sort's numbers (GAME-DESIGN.md section 6, MONETIZATION.md section 3),
+/// the same as remote_config.json, so a missing file or a test without the app bundle gets the right values.
+/// Every key must also be in remote_config.json: the decoder needs all of them.
 struct EconomyRules: Codable, Equatable {
-    var startCoins: Int = 100
+    var startCoins: Int = 150
     var winCoins: Int = 10
     var coinsPerStar: Int = 5
-    var hintCost: Int = 60
-    var boosterCost: Int = 120
+    /// Price of a pack of `packSize` hints.
+    var hintCost: Int = 100
+    /// Price of a pack of `packSize` extra jars.
+    var boosterCost: Int = 240
+    var packSize: Int = 3
     /// One entry per day in a row; after the last one it starts again.
-    var dailyGiftCoins: [Int] = [50, 60, 80, 100, 120, 150, 300]
+    var dailyGiftCoins: [Int] = [30]
     var passDailyCoins: Int = 100
     var passFreeHintsPerDay: Int = 3
-    var coinPackSmall: Int = 1_000
-    var coinPackMedium: Int = 3_000
-    var coinPackLarge: Int = 8_000
+    var coinPackSmall: Int = 500
+    var coinPackMedium: Int = 1_500
+    var coinPackLarge: Int = 4_000
 }
 
 struct ReminderRules: Codable, Equatable {
@@ -44,6 +49,7 @@ struct RemoteConfigValues: Codable, Equatable {
     func sanitised() -> RemoteConfigValues {
         var copy = self
         copy.ads = copy.ads.sanitised()
+        copy.economy.packSize = max(1, copy.economy.packSize)
         if copy.economy.dailyGiftCoins.isEmpty {
             copy.economy.dailyGiftCoins = EconomyRules().dailyGiftCoins
         }

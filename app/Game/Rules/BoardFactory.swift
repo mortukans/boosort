@@ -14,7 +14,9 @@ enum BoardFactory {
         var only = 0
         var lockEmpty = 0
 
-        init(colors: Int, empty: Int, sleep: Double = 0, lid: Int = 0, lock: Int = 0, tall: Int = 0, shy: Int = 0) {
+        /// engine.js spec keys: c, e, sleep, lid, lock, tall, shy, only, lockEmpty.
+        init(colors: Int, empty: Int, sleep: Double = 0, lid: Int = 0, lock: Int = 0, tall: Int = 0, shy: Int = 0,
+             only: Int = 0, lockEmpty: Int = 0) {
             self.colors = colors
             self.empty = empty
             self.sleep = sleep
@@ -22,6 +24,8 @@ enum BoardFactory {
             self.lock = lock
             self.tall = tall
             self.shy = shy
+            self.only = only
+            self.lockEmpty = lockEmpty
         }
     }
 
@@ -37,17 +41,29 @@ enum BoardFactory {
     ]
 
     /// `seed` is 20261222 for 22 December 2026, the number DayClock.seed(for:) gives.
+    /// engine.js dailyLevel(y, m, d): the spec of that weekday (Sunday first), seed y * 10000 + m * 100 + d.
     static func dailyLevel(seed: UInt32) -> BooLevel? {
         let number = Int(seed)
+        return dailyLevel(year: number / 10_000, month: number / 100 % 100, day: number % 100)
+    }
+
+    static func dailyLevel(year: Int, month: Int, day: Int) -> BooLevel? {
+        guard let dayOfWeek = weekday(year: year, month: month, day: day) else { return nil }
+        let seed = UInt32(truncatingIfNeeded: year * 10_000 + month * 100 + day)
+        return generate(daily[dayOfWeek], seed: seed)
+    }
+
+    /// 0 for Sunday up to 6 for Saturday, like JavaScript getUTCDay(). Nil for a date that does not exist.
+    static func weekday(year: Int, month: Int, day: Int) -> Int? {
         var parts = DateComponents()
-        parts.year = number / 10_000
-        parts.month = number / 100 % 100
-        parts.day = number % 100
+        parts.year = year
+        parts.month = month
+        parts.day = day
+        parts.hour = 12
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
-        guard let date = calendar.date(from: parts) else { return nil }
-        let weekday = calendar.component(.weekday, from: date) - 1
-        return generate(daily[weekday], seed: seed)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? TimeZone.current
+        guard parts.isValidDate(in: calendar), let date = calendar.date(from: parts) else { return nil }
+        return calendar.component(.weekday, from: date) - 1
     }
 
     static func endlessSpec(board n: Int) -> Spec {
@@ -133,7 +149,7 @@ enum BoardFactory {
             for b in jar.g.indices where b < jar.g.count - 1 { slots.append((a, b)) }
         }
         random.shuffle(&slots)
-        let sleepers = Int((Double(slots.count) * spec.sleep + 0.5).rounded(.down))
+        let sleepers = min(slots.count, BooEngine.jsRound(Double(slots.count) * spec.sleep))
         for place in slots.prefix(sleepers) {
             jars[place.jar].g[place.slot] |= BooEngine.asleep
         }

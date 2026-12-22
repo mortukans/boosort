@@ -310,8 +310,7 @@ enum BooEngine {
             let key = boardKey(state)
             if let old = best[key], old <= depth { return }
             best[key] = depth
-            // JavaScript Math.round for positive numbers.
-            let f = Int(((Double(depth) + weight * Double(heuristic(state))) * 4 + 0.5).rounded(.down))
+            let f = jsRound((Double(depth) + weight * Double(heuristic(state))) * 4)
             while buckets.count <= f { buckets.append([]) }
             buckets[f].append(Node(state: state, depth: depth, previous: previous, move: move, key: key))
             if f < low { low = f }
@@ -367,5 +366,64 @@ enum BooEngine {
             }
         }
         return true
+    }
+}
+
+// MARK: - Hints, revive and small helpers (main.js hint() and revive())
+
+extension BooEngine {
+    /// The search sizes main.js uses. Hints search 30000 boards, the "how far back" and revive checks 12000.
+    static let hintLimit = 30_000
+    static let backLimit = 12_000
+    static let hintWeight = 2.2
+    /// main.js revive(): at most this many moves are taken back.
+    static let reviveMaxUndos = 40
+
+    /// JavaScript `Math.round` for numbers of either sign: halves go up. Exact, unlike `floor(x + 0.5)`.
+    static func jsRound(_ value: Double) -> Int {
+        let down = value.rounded(.down)
+        return Int(value - down >= 0.5 ? down + 1 : down)
+    }
+
+    /// The next move of a way to win, or nil when the hint search finds none. Slow: call it off the main thread.
+    static func hint(_ state: BooState) -> BooMove? {
+        return solve(state, limit: hintLimit, weight: hintWeight).moves?.first
+    }
+
+    /// main.js hint() when no way is found: how many undos bring the board back to one that can be won.
+    /// `history` is the undo stack, oldest first: history.last is the board before the last move.
+    /// Counts back from the newest entry and stops at the first winnable one; if none is, returns history.count
+    /// (back to the start). Returns 0 only for an empty history. Slow: call it off the main thread.
+    static func stepsBackToWinnable(history: [BooState]) -> Int {
+        var steps = 0
+        var i = history.count - 1
+        while i >= 0 {
+            steps += 1
+            if solve(history[i], limit: backLimit, weight: hintWeight).moves != nil { break }
+            i -= 1
+        }
+        return steps
+    }
+
+    /// main.js revive(): after the extra jar was added (to `current` and to every history entry), how many undos
+    /// to take until the board can be won again. 0 when it already can. At most `reviveMaxUndos`.
+    /// Slow: call it off the main thread.
+    static func undosForRevive(current: BooState, history: [BooState]) -> Int {
+        var undos = 0
+        var state = current
+        var index = history.count
+        while index > 0, undos < reviveMaxUndos, solve(state, limit: backLimit, weight: hintWeight).moves == nil {
+            index -= 1
+            state = history[index]
+            undos += 1
+        }
+        return undos
+    }
+
+    /// The board with one more empty normal jar at the end, as board.js addJar() does.
+    static func addingJar(_ state: BooState) -> BooState {
+        var copy = state
+        copy.jars.append(BooJar())
+        return copy
     }
 }

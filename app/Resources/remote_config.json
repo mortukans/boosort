@@ -14,7 +14,9 @@
     "appOpenAwaySeconds": 14400,
     "appOpenFromDay": 2,
     "endlessContinuesPerRun": 1,
-    "endlessRunsCountAsLevels": true
+    "endlessRunsCountAsLevels": true,
+    "passAutoOpenAfterInterstitials": 3,
+    "passAutoOpenFromLevel": 6
   },
   "economy": {
     "startCoins": 150,
@@ -22,6 +24,7 @@
     "coinsPerStar": 5,
     "hintCost": 100,
     "boosterCost": 240,
+    "packSize": 3,
     "dailyGiftCoins": [
       30
     ],

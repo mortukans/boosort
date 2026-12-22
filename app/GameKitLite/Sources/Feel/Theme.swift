@@ -28,6 +28,8 @@ struct Theme {
     private var colors: [String: UIColor] = [:]
     private var numbers: [String: Double] = [:]
     private var strings: [String: String] = [:]
+    /// JSON arrays, for example "colors.shelves.attic". Every item is also stored as "path.0", "path.1" ...
+    private var lists: [String: [String]] = [:]
 
     static let fallback = Theme(json: [:])
 
@@ -36,6 +38,8 @@ struct Theme {
     }
 
     static func load(resource: String = "tokens", bundle: Bundle = .main) -> Theme {
+        // Theme.load() runs once in GameServices.init, so the fonts are registered before the first screen draws.
+        FontRegistry.registerAtLaunch()
         guard let url = bundle.url(forResource: resource, withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let object = try? JSONSerialization.jsonObject(with: data),
@@ -58,6 +62,9 @@ struct Theme {
 
     func font(_ role: ThemeFont, size: CGFloat) -> Font {
         if let file = strings["kit.\(role.rawValue)Font"], let name = FontRegistry.postScriptName(file: file) {
+            return Font.custom(name, size: size)
+        }
+        if let name = FontRegistry.postScriptName(role: role) {
             return Font.custom(name, size: size)
         }
         return Font.system(size: size, weight: role == .body ? .medium : .heavy, design: .rounded)
@@ -86,6 +93,33 @@ struct Theme {
         return strings[path]
     }
 
+    /// A JSON array of strings, for example `theme.stringList(path: "colors.shelves.attic")`.
+    func stringList(path: String) -> [String]? {
+        return lists[path]
+    }
+
+    /// A JSON array of colors, for example the three shelf colors of a room. Items that are not colors are skipped.
+    func colorList(path: String) -> [Color] {
+        guard let items = lists[path] else { return [] }
+        var result: [Color] = []
+        for item in items {
+            if let found = Theme.parseColor(item) {
+                result.append(Color(uiColor: found))
+            }
+        }
+        return result
+    }
+
+    /// Every dotted path that holds a color, sorted. Handy for a debug screen.
+    var allColorPaths: [String] {
+        return colors.keys.sorted()
+    }
+
+    /// Every dotted path that holds a number, sorted.
+    var allNumberPaths: [String] {
+        return numbers.keys.sorted()
+    }
+
     // MARK: Reading
 
     private mutating func collect(_ object: [String: Any], path: String) {
@@ -102,12 +136,33 @@ struct Theme {
                 }
             } else if let number = value as? NSNumber {
                 numbers[fullPath] = number.doubleValue
+            } else if let items = value as? [Any] {
+                var texts: [String] = []
+                for (index, item) in items.enumerated() {
+                    let itemPath = "\(fullPath).\(index)"
+                    if let text = item as? String {
+                        texts.append(text)
+                        strings[itemPath] = text
+                        if let color = Theme.parseColor(text) {
+                            colors[itemPath] = color
+                        }
+                    } else if let number = item as? NSNumber {
+                        texts.append(number.stringValue)
+                        numbers[itemPath] = number.doubleValue
+                    } else if let inner = item as? [String: Any] {
+                        collect(inner, path: itemPath)
+                    }
+                }
+                lists[fullPath] = texts
             }
         }
     }
 
-    /// "#RGB", "#RRGGBB" or "#RRGGBBAA".
+    /// "#RGB", "#RRGGBB", "#RRGGBBAA", "rgb(r,g,b)" or "rgba(r,g,b,a)" (r, g, b from 0 to 255, a from 0 to 1).
     static func parseColor(_ text: String) -> UIColor? {
+        if text.hasPrefix("rgb") {
+            return parseRGBFunction(text)
+        }
         guard text.hasPrefix("#") else { return nil }
         var hex = String(text.dropFirst())
         if hex.count == 3 {
@@ -122,6 +177,25 @@ struct Theme {
             green: CGFloat((value >> 16) & 0xFF) / 255,
             blue: CGFloat((value >> 8) & 0xFF) / 255,
             alpha: CGFloat(value & 0xFF) / 255
+        )
+    }
+
+    private static func parseRGBFunction(_ text: String) -> UIColor? {
+        guard let open = text.firstIndex(of: "("), let close = text.lastIndex(of: ")"), open < close else { return nil }
+        let inside = text[text.index(after: open)..<close]
+        let parts: [String] = inside.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 3 || parts.count == 4 else { return nil }
+        var values: [Double] = []
+        for part in parts {
+            guard let value = Double(part) else { return nil }
+            values.append(value)
+        }
+        let alpha: Double = values.count == 4 ? values[3] : 1
+        return UIColor(
+            red: CGFloat(values[0] / 255),
+            green: CGFloat(values[1] / 255),
+            blue: CGFloat(values[2] / 255),
+            alpha: CGFloat(alpha)
         )
     }
 
