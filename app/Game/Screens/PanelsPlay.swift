@@ -921,7 +921,8 @@ struct BooNeedMorePanel: View {
                 if paid == 0 { note = L("home.done") }
             }
             services.audio.play(.coin)
-            close()
+            // close() would refuse here: isBusy is still true until the defer runs.
+            nav.dismissSheet()
         case .closedEarly:
             note = BooPlayCopy.closedEarly
         case .notAvailable:

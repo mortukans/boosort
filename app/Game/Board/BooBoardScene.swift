@@ -597,7 +597,7 @@ final class BooBoardScene: SKScene {
         let x0 = ghost.position
         let phase = CGFloat(k) * 1.25
         let calm = isCalm
-        var lastTime = CACurrentMediaTime()
+        let lastTime = FlightClock(CACurrentMediaTime())
 
         let leave = SKAction.tween(rise) { [weak self, weak ghost] q in
             guard let self = self, let ghost = ghost, self.layout.slots.indices.contains(from) else { return }
@@ -613,7 +613,7 @@ final class BooBoardScene: SKScene {
             ghost.trailLast = nil
             ghost.trailScale = 1
             ghost.leavesTrail = true
-            lastTime = CACurrentMediaTime()
+            lastTime.value = CACurrentMediaTime()
             self.addFlyer(ghost)
         }
         let flight = SKAction.tween(fly) { [weak self, weak ghost] q in
@@ -633,8 +633,8 @@ final class BooBoardScene: SKScene {
             let point = CGPoint(x: bx + cos(angle) * radius, y: by - sin(angle) * radius * 0.8)
             // Lean into the turn and stretch with the speed, measured per 60 Hz frame.
             let now = CACurrentMediaTime()
-            let perFrame = CGFloat((1.0 / 60.0) / max(1.0 / 240.0, now - lastTime))
-            lastTime = now
+            let perFrame = CGFloat((1.0 / 60.0) / max(1.0 / 240.0, now - lastTime.value))
+            lastTime.value = now
             let vx = (point.x - ghost.position.x) * perFrame
             let vy = (point.y - ghost.position.y) * perFrame
             let lean = -Ease.clamp(atan2(vx, max(vy, 1.2)) * 0.55, -0.9, 0.9)
@@ -665,6 +665,12 @@ final class BooBoardScene: SKScene {
             self?.landed(ghost, jar: to, index: index)
         }
         ghost.run(.sequence([.wait(forDuration: wait), leave, startFlight, flight, enter, diveAction, land]), withKey: "place")
+    }
+
+    /// The time of the last flight frame, shared by the closures of one flight (a class, so no captured var is mutated).
+    private final class FlightClock {
+        var value: TimeInterval
+        init(_ value: TimeInterval) { self.value = value }
     }
 
     private func addFlyer(_ ghost: GhostNode) {

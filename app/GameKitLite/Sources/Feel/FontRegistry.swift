@@ -65,8 +65,8 @@ enum FontRegistry {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             if let provider = CGDataProvider(url: url as CFURL),
                let font = CGFont(provider),
-               let name = font.postScriptName as String? {
-                result[file] = name
+               let cfName = font.postScriptName {
+                result[file] = cfName as String
             }
         }
         return result

@@ -126,7 +126,11 @@ final class AdMobAdsManager: AdsManaging {
             return false
         }
         ad.paidEventHandler = { [weak self] value in
-            self?.logPaid(.interstitial, amount: value.value, currency: value.currencyCode)
+            let amount = value.value
+            let currency = value.currencyCode
+            Task { @MainActor [weak self] in
+                self?.logPaid(.interstitial, amount: amount, currency: currency)
+            }
         }
         let shown = await present(ad) { relay in
             ad.fullScreenContentDelegate = relay
@@ -143,7 +147,11 @@ final class AdMobAdsManager: AdsManaging {
             return false
         }
         ad.paidEventHandler = { [weak self] value in
-            self?.logPaid(.appOpen, amount: value.value, currency: value.currencyCode)
+            let amount = value.value
+            let currency = value.currencyCode
+            Task { @MainActor [weak self] in
+                self?.logPaid(.appOpen, amount: amount, currency: currency)
+            }
         }
         let shown = await present(ad) { relay in
             ad.fullScreenContentDelegate = relay
@@ -160,7 +168,11 @@ final class AdMobAdsManager: AdsManaging {
             return .notAvailable
         }
         ad.paidEventHandler = { [weak self] value in
-            self?.logPaid(.rewarded, amount: value.value, currency: value.currencyCode)
+            let amount = value.value
+            let currency = value.currencyCode
+            Task { @MainActor [weak self] in
+                self?.logPaid(.rewarded, amount: amount, currency: currency)
+            }
         }
         let flag = RewardFlag()
         let shown = await present(ad) { relay in
