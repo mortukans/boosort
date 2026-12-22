@@ -54,7 +54,7 @@ targets:
     #     com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
     preBuildScripts:
       - name: Check config before release
-        script: '"$SRCROOT/Scripts/check-config.sh" "$SRCROOT/Resources/Config.plist" "$SRCROOT/Generated/Info.plist"'
+        script: 'sh "$SRCROOT/Scripts/check-config.sh" "$SRCROOT/Resources/Config.plist" "$SRCROOT/Generated/Info.plist"'
         basedOnDependencyAnalysis: false
     info:
       path: Generated/Info.plist
