@@ -31,7 +31,6 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: App
       - path: Game
       - path: GameKitLite/Sources
       - path: Resources
