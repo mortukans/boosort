@@ -38,18 +38,24 @@ jobs:
           NAME=$(xcrun simctl list devices available | grep -oE "iPhone 1[5-9] Pro" | sort -u | sort -V | tail -1)
           [ -z "$NAME" ] && NAME=$(xcrun simctl list devices available | grep -oE "iPhone [0-9]+" | sort -u | sort -V | tail -1)
           echo "name=$NAME" >> "$GITHUB_OUTPUT"; echo "Using $NAME"
-      - name: Build + unit tests
+      - name: Build
         working-directory: app
         run: |
-          set -o pipefail
-          xcodebuild test -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
+          xcodebuild build-for-testing -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$GITHUB_WORKSPACE/build.log" 2>&1 || true
+          grep -E "error:|[*][*] TEST BUILD" "$GITHUB_WORKSPACE/build.log" | sort -u | head -100
+          grep -qF "** TEST BUILD SUCCEEDED **" "$GITHUB_WORKSPACE/build.log"
+      - name: Unit tests, then play the app
+        working-directory: app
+        run: |
+          xcodebuild test-without-building -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
             -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
             -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || true
-          grep -E "error:|warning: .*(missing|not found)|Test Case .* failed|XCTAssert|Executed [0-9]+ tests|[*][*] (TEST|BUILD)" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -300 || true
-          cp "$RUNNER_TEMP/xcodebuild.log" "$GITHUB_WORKSPACE/xcodebuild.log"
-          grep -qF "** TEST SUCCEEDED **" "$RUNNER_TEMP/xcodebuild.log"
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" > "$GITHUB_WORKSPACE/test.log" 2>&1 || true
+          grep -E "error:|Test Case .*(passed|failed)|[[]BOARD[]]|Executed [0-9]+ tests|[*][*] TEST" "$GITHUB_WORKSPACE/test.log" | tail -150 || true
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tests.xcresult" --output-path "$GITHUB_WORKSPACE/played" || true
+          grep -qF "** TEST EXECUTE SUCCEEDED **" "$GITHUB_WORKSPACE/test.log"
       - name: Screenshots (app launched with -shot <screen>)
         if: always() && (github.event_name == 'push' || inputs.shots)
         working-directory: app
@@ -64,16 +70,23 @@ jobs:
           for s in $SCREENS; do
             xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
             xcrun simctl launch "$UDID" lv.boosort.app -preview -shot "$s" >/dev/null
-            sleep 7
+            sleep 5
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/$s.png" || true
           done
+          # The old host, to compare with build 1.
+          xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
+          xcrun simctl launch "$UDID" lv.boosort.app -preview -shot play -legacyBoard >/dev/null
+          sleep 5
+          xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/legacy-play.png" || true
           ls "$GITHUB_WORKSPACE/shots"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ci-output
           path: |
-            xcodebuild.log
+            build.log
+            test.log
+            played/
             shots/
           retention-days: 10
           if-no-files-found: ignore

@@ -206,9 +206,10 @@ struct BooPlayRun: View {
         }
     }
 
-    /// The board stops for panels, ads, sheets (Need more?, pass, how to play), the background, and for 380 ms after opening.
+    /// The board stops for panels, ads, sheets (Need more?, pass, how to play) and the background.
+    /// The 380 ms after opening only block touches (allowsHitTesting below): the jars drop in during that time.
     private var isBoardPaused: Bool {
-        return overlay != .none || director.isShowingAd || scenePhase != .active || nav.sheet != nil || isGuarding
+        return overlay != .none || director.isShowingAd || scenePhase != .active || nav.sheet != nil
     }
 
     private var isWinShown: Bool {

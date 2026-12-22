@@ -127,17 +127,37 @@ final class BooBoardScene: SKScene {
         return result
     }
 
+    /// Set by BooSceneView. The pause starts only after the board is on screen: a board that is paused
+    /// before its first frames would stay empty.
+    var wantsPause = false {
+        didSet { applyPause() }
+    }
+    private var drawnFrames = 0
+
+    private func applyPause() {
+        let pause = wantsPause && drawnFrames >= 3 && introStart == nil
+        if isPaused != pause { isPaused = pause }
+    }
+
+    override func didFinishUpdate() {
+        super.didFinishUpdate()
+        if drawnFrames < 3 { drawnFrames += 1 }
+        if wantsPause { applyPause() }
+    }
+
     override func didMove(to view: SKView) {
-        view.allowsTransparency = true
-        view.ignoresSiblingOrder = true
-        view.isMultipleTouchEnabled = false
         openedAt = CACurrentMediaTime()
         if jars.isEmpty { build() }
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
-        guard !jars.isEmpty, size != oldSize else { return }
+        guard size != oldSize else { return }
+        if jars.isEmpty {
+            // The scene was shown before it had a size: build it now.
+            if view != nil { build() }
+            return
+        }
         relayout(animated: false)
     }
 

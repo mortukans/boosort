@@ -114,7 +114,26 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         Task { @MainActor [weak self] in self?.publishHUD() }
         services.haptics.prepare()
         services.feel(.candle)
+        #if DEBUG
+        if BooShot.has("-autoplay") { autoplay(scene) }
+        #endif
     }
+
+    #if DEBUG
+    /// UI tests: plays the board to the end with the solver's moves, through the same tap() as a finger.
+    private func autoplay(_ scene: BooBoardScene) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            for move in BooEngine.solve(scene.state).moves ?? [] {
+                guard let self = self, self.scene === scene, !scene.isOver else { return }
+                scene.tap(move.from)
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                scene.tap(move.to)
+                try? await Task.sleep(nanoseconds: 450_000_000)
+            }
+        }
+    }
+    #endif
 
     private func makeLevel() -> BooLevel? {
         switch session.mode {
@@ -454,11 +473,13 @@ struct BooBoardView: View {
             GeometryReader { geometry in
                 ZStack {
                     if let scene = model.scene {
-                        SpriteView(scene: scene, isPaused: isPaused, options: [.allowsTransparency])
+                        boardScene(scene)
                             .id(ObjectIdentifier(scene))
                             .accessibilityHidden(voiceOver)
-                        if voiceOver {
+                        if voiceOver || BooShot.isUITest {
                             jarElements(scene: scene, size: geometry.size)
+                                // UI tests touch the real board under these elements.
+                                .allowsHitTesting(voiceOver)
                         }
                     } else {
                         Color.clear
@@ -475,6 +496,7 @@ struct BooBoardView: View {
                 }
                 .animation(.easeOut(duration: 0.2), value: model.toast)
                 .onAppear { model.start(services: services, size: geometry.size) }
+                .onChange(of: geometry.size) { _, size in model.start(services: services, size: size) }
             }
             boosterBar
         }
@@ -503,6 +525,19 @@ struct BooBoardView: View {
             if let from = note.object as? PlaySession, from !== session { return }
             model.takeBackAfterFail()
         }
+    }
+
+    @ViewBuilder
+    private func boardScene(_ scene: BooBoardScene) -> some View {
+        #if DEBUG
+        if BooShot.has("-legacyBoard") {
+            SpriteView(scene: scene, isPaused: isPaused, options: [.allowsTransparency])
+        } else {
+            BooSceneView(scene: scene, isPaused: isPaused)
+        }
+        #else
+        BooSceneView(scene: scene, isPaused: isPaused)
+        #endif
     }
 
     // MARK: Room shade
@@ -538,6 +573,7 @@ struct BooBoardView: View {
                     .position(x: rect.midX, y: size.height - rect.midY)
                     .accessibilityElement()
                     .accessibilityLabel(Text(scene.spokenText(jar: j)))
+                    .accessibilityIdentifier("jar-\(j)")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction {
                         scene.tap(j)
@@ -790,7 +826,7 @@ private struct BooTwistDemoScene: View {
     var body: some View {
         Group {
             if let scene = holder.scene {
-                SpriteView(scene: scene, options: [.allowsTransparency])
+                BooSceneView(scene: scene)
             } else {
                 Color.clear
             }

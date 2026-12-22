@@ -7,6 +7,19 @@ import SwiftUI
 enum BooShot {
     static var current: String? = BooShot.argument()
 
+    static func has(_ argument: String) -> Bool {
+        return ProcessInfo.processInfo.arguments.contains(argument)
+    }
+
+    /// UI tests: every jar is an accessibility element, so a test can find it. Touches still go to the real board.
+    static let isUITest = BooShot.has("-uitest")
+
+    /// "level-101" opens that journey level.
+    static func level(in shot: String) -> Int? {
+        guard shot.hasPrefix("level-"), let n = Int(shot.dropFirst(6)), (1...300).contains(n) else { return nil }
+        return n
+    }
+
     static let all: [String] = [
         "splash", "home", "map", "play", "play-late", "new-twist", "pause", "how-to-play", "win", "fail",
         "need-more", "daily", "endless", "endless-play", "endless-over", "house", "families", "family-card",
@@ -24,6 +37,7 @@ enum BooShot {
     /// Where a shot starts.
     static func route(for shot: String?) -> BooRoute {
         guard let shot = shot else { return .splash }
+        if let n = level(in: shot) { return .play(BooPlayRequest(mode: .journey, level: n)) }
         switch shot {
         case "splash": return .splash
         case "home", "how-to-play", "gift": return .home
@@ -67,7 +81,7 @@ enum BooShot {
         case "play-late": finished = 229
         case "new-twist": finished = 10
         case "play", "pause", "win", "fail", "need-more": finished = 30
-        default: finished = 83
+        default: finished = level(in: shot).map { $0 - 1 } ?? 83
         }
         let now = Date()
         services.save.update { data in
@@ -93,7 +107,7 @@ enum BooShot {
         progress.freed = freed
         progress.familyGifts = ["ember": 1, "pip": 1, "merlo": 1, "fizz": 1, "moss": 1, "dot": 1, "rex": 1]
         progress.houseItems = ["bed", "lamp", "pumpkins", "books", "chair", "cake"]
-        progress.seenTwists = shot == "new-twist" ? [] : ["sleep", "lock"]
+        progress.seenTwists = shot == "new-twist" ? [] : ["sleep", "lock", "lid", "shy", "tall", "only"]
         services.save.setValue(progress, key: BooProgress.key)
     }
 }

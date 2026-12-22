@@ -61,7 +61,7 @@ enum ShellArt {
 
     /// Screenshots are stills: no endless animations.
     static var isStill: Bool {
-        return BooShot.current != nil
+        return BooShot.current != nil || BooShot.isUITest
     }
 }
 

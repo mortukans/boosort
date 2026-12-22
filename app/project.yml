@@ -141,12 +141,26 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: lv.boosort.app.tests
 
+  BooSortUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: BooSort
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: lv.boosort.app.uitests
+        TEST_TARGET_NAME: BooSort
+
 schemes:
   BooSort:
     build:
       targets:
         BooSort: all
         BooSortTests: [test]
+        BooSortUITests: [test]
     run:
       config: Debug
       storeKitConfiguration: Products.storekit
@@ -154,5 +168,6 @@ schemes:
       config: Debug
       targets:
         - BooSortTests
+        - BooSortUITests
     archive:
       config: Release
