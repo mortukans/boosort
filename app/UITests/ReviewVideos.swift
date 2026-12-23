@@ -62,6 +62,11 @@ final class ReviewVideos: XCTestCase {
                 break
             }
             pause(1.5)
+            if events(from: 0).suffix(6).contains(where: { $0.contains(" panel twist") }) {
+                mark("level \(level): rule card")
+                press("Got it")
+                pause(1)
+            }
             mark("level \(level) starts")
             playToTheEnd()
             next("level \(level) won")
