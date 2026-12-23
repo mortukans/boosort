@@ -84,16 +84,19 @@ final class ReviewVideos: XCTestCase {
         pause(2)
         press("Map")
         pause(2)
-        for _ in 0..<14 where !app.buttons["Play level 2"].exists {
+        for _ in 0..<14 where !app.buttons["Level 2"].exists {
             _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 600), to: CGPoint(x: 195, y: 200), seconds: 0.4)
             pause(0.8)
         }
-        press("Play level 2")
+        press("Level 2")
         if waitForBoard(level: 2) {
             playToTheEnd()
             _ = waitForPanel("win", seconds: 90)
+            note("level 2 won again")
             pause(3)
         }
+        let log = events(from: 0).joined(separator: "\n")
+        try? log.write(to: folder.appendingPathComponent("ads-events.log"), atomically: true, encoding: .utf8)
     }
 
     func test03_NewRules() {
