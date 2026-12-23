@@ -348,6 +348,7 @@ struct ShellCoinPill: View {
                     .foregroundStyle(ShellArt.text)
                     .monospacedDigit()
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .frame(minWidth: 34)
                 Text("+")
                     .font(.system(size: 22, weight: .heavy, design: .rounded))
