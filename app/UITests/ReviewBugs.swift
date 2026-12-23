@@ -191,4 +191,23 @@ extension ReviewVideos {
         pause(4); press("Watch for one"); pause(2)
         keep("state-no-video-need-more")
     }
+
+    /// States that the example save cannot show, from a real save: solved Daily, a new player's families, win of 300.
+    func testExtra_RealStates() {
+        launch(["-testSave", "-fresh", "-atLevel", "8"], keepsLog: false)
+        pause(3); tap(CGPoint(x: 195, y: 633)); pause(2)
+        press("Family"); pause(2); keep("state-families-new-player"); press("Home"); pause(1.5)
+        press("Daily Haunt"); pause(1.5); press("Play tonight's puzzle")
+        if waitForPlan() {
+            pause(1); playToTheEnd(); _ = waitForPanel("win", seconds: 40); pause(2.5); keep("state-daily-won")
+            press("Continue", orContains: "Next"); pause(2); keep("state-after-daily")
+            press("Not now", orContains: "Not now"); pause(1.5)
+            if place(of: "Daily Haunt") != nil { press("Daily Haunt"); pause(2) }
+            keep("state-daily-solved")
+        }
+        launch(["-testSave", "-fresh", "-atLevel", "300"], keepsLog: false)
+        pause(3); tap(CGPoint(x: 195, y: 633)); pause(2); press("Play level 300")
+        guard waitForBoard(level: 300) else { return }
+        pause(1); playToTheEnd(); _ = waitForPanel("win", seconds: 60); pause(2.5); keep("state-win-last-level")
+    }
 }
