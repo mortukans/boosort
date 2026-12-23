@@ -301,6 +301,12 @@ struct ShellIconButton: View {
         }
         .buttonStyle(ShellPressStyle())
         .frame(minWidth: 48, minHeight: 52)
+        .accessibilityLabel(Text(spoken))
+    }
+
+    private var spoken: String {
+        if image == "icon_gear" { return L("settings.title") }
+        return symbol == "xmark" ? L("btn.close") : L("btn.back")
     }
 
     @ViewBuilder

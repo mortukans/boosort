@@ -55,6 +55,8 @@ final class AdDirector: ObservableObject {
         ledger.passAutoOpened = passAutoOpened
         ledger.history = history
         save.setValue(ledger, key: AdDirector.ledgerKey)
+        // On disk at once: a player who closes the app right after an ad must not get the next one early (R01 B-067).
+        save.flush()
     }
 
     private func updateReadiness() {
