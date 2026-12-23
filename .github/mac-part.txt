@@ -1,1 +1,1 @@
-tests
+list testR02_A2_WinAndTapPauseOrArrow testR02_A2_WinAndKill testR02_A3_EndlessRun testR02_A4_StuckKillRevive testR02_A6_ThreeHalfPlayedLevels testR02_A6_DailyComesBack testR02_A7_FastTaps
