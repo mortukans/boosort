@@ -441,6 +441,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             save.families = familiesInRun
             save.steps = steps.suffix(BooBoardSave.historyLimit).map { [$0.wax, $0.score, $0.families] }
             save.bestBefore = bestBefore
+            // With every move, so the start screen shows the new best also after the app was killed (R01 B-005).
+            BooProgress.raiseEndlessBest(score, services: services)
         }
         BooBoardStore.save(save, mode: session.mode, services: services)
     }

@@ -52,7 +52,8 @@ extension ReviewVideos {
             let started = events(from: before).filter { $0.contains("level_started") }.count
             check("B-002 B-003", isWon && started == 0 && hasEvent("level_won level=\(level)", from: before),
                   "level \(level), \(level % 2 == 0 ? "arrow" : "Pause") right after the last move: won")
-            pause(1.5)
+            pause(3.2)
+            if hasEvent("sheet pass-auto", from: before) { press("Close"); pause(1) }
             press("Next")
             pause(0.5)
         }
@@ -95,6 +96,8 @@ extension ReviewVideos {
         app.terminate(); pause(1)
         reopen("endless"); pause(3)
         keep("A3-2-start-screen-after-kill")
+        let best = first?["score"] as? Int ?? -1
+        check("B-005", app.descendants(matching: .any)["Best run: \(best)"].exists, "the start screen shows the new best \(best)")
         press("Light the candle")
         guard waitForPlan() else { return XCTFail("the run did not come back") }
         pause(1.5)
