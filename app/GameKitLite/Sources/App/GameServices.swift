@@ -27,13 +27,13 @@ final class GameServices: ObservableObject {
     private var isStarted = false
     private var watchers: Set<AnyCancellable> = []
 
-    init(mode: Mode = .live, gameSounds: [SoundName] = []) {
+    init(mode: Mode = .live, gameSounds: [SoundName] = [], saveFolder: URL? = nil) {
         self.gameSounds = gameSounds
         let appConfig = AppConfig.load()
         let analytics: AnalyticsLogging = ConsoleAnalytics()
         let isLive = mode == .live
 
-        let folder: URL? = isLive ? nil : FileManager.default.temporaryDirectory
+        let folder: URL? = isLive ? nil : saveFolder ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("preview-\(UUID().uuidString)")
         let save = SaveStore(folder: folder, usesCloud: isLive && appConfig.usesCloudSave)
         let config = RemoteConfig(hostedURL: isLive ? appConfig.remoteConfigURL : nil)

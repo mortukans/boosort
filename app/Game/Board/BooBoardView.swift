@@ -544,15 +544,7 @@ struct BooBoardView: View {
 
     @ViewBuilder
     private func boardScene(_ scene: BooBoardScene) -> some View {
-        #if DEBUG
-        if BooShot.has("-legacyBoard") {
-            SpriteView(scene: scene, isPaused: isPaused, options: [.allowsTransparency])
-        } else {
-            BooSceneView(scene: scene, isPaused: isPaused)
-        }
-        #else
         BooSceneView(scene: scene, isPaused: isPaused)
-        #endif
     }
 
     // MARK: VoiceOver

@@ -4,8 +4,9 @@ import SwiftUI
 @main
 struct BooSortApp: App {
     @StateObject private var services = GameServices(
-        mode: ProcessInfo.processInfo.arguments.contains("-preview") ? .preview : .live,
-        gameSounds: SoundName.booSort
+        mode: ProcessInfo.processInfo.arguments.contains("-preview") || BooShot.has("-testSave") ? .preview : .live,
+        gameSounds: SoundName.booSort,
+        saveFolder: BooShot.testSaveFolder()
     )
 
     var body: some Scene {
@@ -13,7 +14,10 @@ struct BooSortApp: App {
             BooShell(services: services)
                 .preferredColorScheme(.dark)
                 .statusBarHidden()
-                .onAppear { BooProgress.giveStartKit(to: services) }
+                .onAppear {
+                    BooProgress.giveStartKit(to: services)
+                    BooShot.fillTestSave(services)
+                }
         }
     }
 }

@@ -4,45 +4,13 @@ import XCTest
 /// (TestFlight build 1 had a plain gray board while every unit test passed).
 final class PlayThroughTests: XCTestCase {
     private var app: XCUIApplication!
+    /// Where the jars are. Looking them up again before every tap made the slow CI simulator time out.
+    private var frames: [CGRect] = []
 
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
         app = XCUIApplication()
-    }
-
-    /// A new player: splash, guided level 1, level 2, then level 3 with the app closed in the middle.
-    func test1_NewPlayerWinsAndResumes() {
-        launch([])
-        text("Tap to wake the ghosts").tap()
-
-        waitForBoard(jars: 3)
-        assertBoardIsDrawn("level-1-start")
-        for jar in [0, 2, 1, 0, 2, 1] { tapJar(jar) }
-        next(after: "Level 1 done")
-
-        waitForBoard(jars: 4)
-        assertBoardIsDrawn("level-2-start")
-        pour([(0, 2), (1, 2), (0, 3), (1, 3), (0, 2), (1, 2)])
-        next(after: "Level 2 done")
-
-        waitForBoard(jars: 5)
-        pour([(2, 3), (1, 3)])
-        XCTAssertTrue(text("2 moves").waitForExistence(timeout: 5), "two moves are counted")
-        sleep(1)
-        app.terminate()
-
-        launch([])
-        text("Tap to wake the ghosts").tap()
-        let play = text("Play level 3")
-        XCTAssertTrue(play.waitForExistence(timeout: 15), "Home offers level 3")
-        play.tap()
-        waitForBoard(jars: 5)
-        XCTAssertTrue(text("2 moves").waitForExistence(timeout: 5), "the board comes back after the app was closed")
-        assertBoardIsDrawn("level-3-resumed")
-        pour([(0, 1), (2, 0), (1, 2), (0, 1), (0, 3), (1, 0), (2, 1), (2, 3)])
-        XCTAssertTrue(text("Level 3 done").waitForExistence(timeout: 20))
-        keep("level-3-won")
     }
 
     func test2_BoostersAndPause() {
@@ -67,6 +35,7 @@ final class PlayThroughTests: XCTestCase {
         app.buttons["Extra jar"].firstMatch.tap()
         XCTAssertTrue(jar(5).waitForExistence(timeout: 5), "the extra jar is on the board")
         sleep(1)
+        frames = (0..<6).map { jar($0).frame }
         assertBoardIsDrawn("extra-jar")
         pour([(3, 4)])
         XCTAssertTrue(text("1 moves").waitForExistence(timeout: 5), "the board still answers")
@@ -94,9 +63,53 @@ final class PlayThroughTests: XCTestCase {
         assertBoardIsDrawn("endless-board")
     }
 
+    /// A new player: splash, guided level 1, then level 2.
+    func test5_NewPlayerWinsTwoLevels() {
+        launch(["-testSave", "-fresh"])
+        text("Tap to wake the ghosts").tap()
+
+        waitForBoard(jars: 3)
+        assertBoardIsDrawn("level-1-start")
+        for jar in [0, 2, 1, 0, 2, 1] { tapJar(jar) }
+        next(after: "Level 1 done")
+
+        waitForBoard(jars: 4)
+        assertBoardIsDrawn("level-2-start")
+        pour([(0, 2), (1, 2), (0, 3), (1, 3), (0, 2), (1, 2)])
+        XCTAssertTrue(text("Level 2 done").waitForExistence(timeout: 30))
+        keep("level-2-won")
+    }
+
+    /// The app is closed in the middle of level 3: the same board comes back and can be won.
+    func test6_BoardComesBackAfterClosing() {
+        launch(["-testSave", "-fresh", "-atLevel", "3"])
+        openLevel3()
+        pour([(2, 3), (1, 3)])
+        XCTAssertTrue(text("2 moves").waitForExistence(timeout: 10), "two moves are counted")
+        sleep(1)
+        app.terminate()
+
+        launch(["-testSave"])
+        openLevel3()
+        XCTAssertTrue(text("2 moves").waitForExistence(timeout: 10), "the board comes back after the app was closed")
+        assertBoardIsDrawn("level-3-resumed")
+        pour([(0, 1), (2, 0), (1, 2), (0, 1), (0, 3), (1, 0), (2, 1), (2, 3)])
+        XCTAssertTrue(text("Level 3 done").waitForExistence(timeout: 30))
+        keep("level-3-won")
+    }
+
+    private func openLevel3() {
+        text("Tap to wake the ghosts").tap()
+        let play = text("Play level 3")
+        XCTAssertTrue(play.waitForExistence(timeout: 20), "Home offers level 3")
+        play.tap()
+        waitForBoard(jars: 5)
+    }
+
     // MARK: Helpers
 
     private func launch(_ arguments: [String]) {
+        frames = []
         app.launchArguments = ["-uitest"] + arguments
         app.launch()
     }
@@ -113,11 +126,12 @@ final class PlayThroughTests: XCTestCase {
     private func waitForBoard(jars: Int, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(jar(jars - 1).waitForExistence(timeout: 20), "the board opens", file: file, line: line)
         sleep(2)
+        frames = (0..<jars).map { jar($0).frame }
     }
 
     /// A real touch in the middle of the jar.
     private func tapJar(_ index: Int) {
-        let frame = jar(index).frame
+        let frame = frames[index]
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
             .tap()
@@ -141,6 +155,7 @@ final class PlayThroughTests: XCTestCase {
         launch(["-preview", "-autoplay", "-shot", "level-\(level)"])
         XCTAssertTrue(jar(2).waitForExistence(timeout: 20), "the board opens")
         usleep(1_500_000)
+        frames = (0..<3).map { jar($0).frame }
         assertBoardIsDrawn("level-\(level)-start")
         XCTAssertTrue(text("Level \(level) done").waitForExistence(timeout: 120), "level \(level) can be won")
         keep("level-\(level)-won")
@@ -160,11 +175,7 @@ final class PlayThroughTests: XCTestCase {
     private func assertBoardIsDrawn(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let shot = keep(name)
         var area = CGRect.null
-        for index in 0..<16 {
-            let element = jar(index)
-            guard element.exists else { break }
-            area = area.union(element.frame)
-        }
+        for frame in frames { area = area.union(frame) }
         let screen = app.frame
         guard let image = shot.image.cgImage, !area.isNull, screen.width > 0 else {
             XCTFail("no picture of the board", file: file, line: line)

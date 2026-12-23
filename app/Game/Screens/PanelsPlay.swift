@@ -661,7 +661,7 @@ struct BooEndlessOverPanel: View {
             Text(title)
                 .font(theme.font(.bodyBold, size: 18))
                 .foregroundStyle(theme.color(.text))
-            Text("\(value)")
+            Text(verbatim: "\(value)")
                 .font(theme.font(.display, size: 36))
                 .foregroundStyle(color)
                 .monospacedDigit()

@@ -20,6 +20,27 @@ enum BooShot {
         return n
     }
 
+    /// UI tests that close and reopen the app: `-testSave` keeps one save between launches (mock ads, never the
+    /// player's save), `-fresh` empties it first, `-atLevel 3` starts it with levels 1 and 2 finished.
+    static func testSaveFolder() -> URL? {
+        guard has("-testSave") else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("uitest-save")
+        if has("-fresh") { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    @MainActor
+    static func fillTestSave(_ services: GameServices) {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard has("-testSave"), has("-fresh"), let index = arguments.firstIndex(of: "-atLevel"),
+              index + 1 < arguments.count, let level = Int(arguments[index + 1]), level > 1 else { return }
+        services.save.update { data in
+            data.highestLevelFinished = level - 1
+            for n in 1..<level { data.stars[n] = 3 }
+            data.tutorialDone = true
+        }
+    }
+
     static let all: [String] = [
         "splash", "home", "map", "play", "play-late", "new-twist", "pause", "how-to-play", "win", "fail",
         "need-more", "daily", "endless", "endless-play", "endless-over", "house", "families", "family-card",

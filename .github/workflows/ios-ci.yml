@@ -46,6 +46,16 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$GITHUB_WORKSPACE/build.log" 2>&1 || true
           grep -E "error:|[*][*] TEST BUILD" "$GITHUB_WORKSPACE/build.log" | sort -u | head -100
           grep -qF "** TEST BUILD SUCCEEDED **" "$GITHUB_WORKSPACE/build.log"
+      - name: Warm up the simulator (its first minutes are too slow for UI tests)
+        run: |
+          UDID=$(xcrun simctl list devices available | grep "${{ steps.sim.outputs.name }} (" | head -1 | grep -oE "[0-9A-F-]{36}")
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name "BooSort.app" -path "*iphonesimulator*" | head -1)
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b >/dev/null || true
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" lv.boosort.app -preview -shot play || true
+          sleep 60
+          xcrun simctl terminate "$UDID" lv.boosort.app || true
       - name: Unit tests, then play the app
         working-directory: app
         run: |
@@ -68,6 +78,8 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl install "$UDID" "$APP"
           mkdir -p "$GITHUB_WORKSPACE/shots"
+          xcrun simctl launch "$UDID" lv.boosort.app -preview -shot play >/dev/null || true
+          sleep 25
           SCREENS=$(cat Resources/shot-list.txt 2>/dev/null || echo "home")
           for s in $SCREENS; do
             xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
@@ -80,11 +92,6 @@ jobs:
               xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/$s.png" || true
             fi
           done
-          # The old host, to compare with build 1.
-          xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
-          xcrun simctl launch "$UDID" lv.boosort.app -preview -shot play -legacyBoard >/dev/null
-          sleep 25
-          xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/legacy-play.png" || true
           ls "$GITHUB_WORKSPACE/shots"
       - uses: actions/upload-artifact@v4
         if: always()
