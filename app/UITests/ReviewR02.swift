@@ -367,4 +367,63 @@ extension ReviewVideos {
             && states.last?.contains("status=1") == false
         check("CONSENT", isKept, "\(what): " + states.joined(separator: " / "))
     }
+
+    // MARK: Points without a film of their own
+
+    func testR02_AdPauseAfterKill() {
+        home(at: 10); press("Play level 10")
+        guard waitForBoard(level: 10) else { return XCTFail("no board") }
+        pause(1.2); playToTheEnd(); _ = waitForPanel("win", seconds: 25)
+        let first = events(from: 0).last { $0.contains("ad_shown") } ?? "no ad"
+        app.terminate()
+        launch(["-testSave"], keepsLog: true)
+        pause(2.5); tap(CGPoint(x: 195, y: 633)); pause(1.5); press("Play level 11")
+        guard waitForBoard(level: 11) else { return XCTFail("no board 11") }
+        pause(1); if place(of: "Got it") != nil { press("Got it"); pause(1) }
+        let before = events(from: 0).count
+        playToTheEnd(); _ = waitForPanel("win", seconds: 25)
+        let second = events(from: before).last { $0.contains(" ad_") } ?? "no decision"
+        check("B-067", first.contains("ad_shown") && second.contains("tooSoon"), "before the kill: \(first), after it: \(second)")
+    }
+
+    func testR02_FamilyCountsAtOnce() {
+        home(at: 5); press("Play level 5")
+        guard waitForBoard(level: 5), let plan = plan() else { return XCTFail("no board") }
+        pause(1.2)
+        func ghosts() -> Int { return (json("board.json")?["heights"] as? [Int] ?? []).reduce(0, +) }
+        let all = ghosts()
+        for move in plan.win {
+            taps([plan.jars[move[0]], plan.jars[move[1]]], every: 0.32)
+            pause(0.45)
+            if ghosts() < all { break }
+        }
+        app.terminate(); pause(1)
+        reopen("families"); pause(3); keep("R01-08-families")
+        let counted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1 freed'")).count
+        check("R01-08", counted > 0, "a family was freed, the app killed at once: \(counted) label(s) with 1 freed")
+    }
+
+    func testR02_EndlessStuck() {
+        launch(["-testSave", "-fresh", "-atLevel", "60", "-shot", "endless", "-stuckPlan"], keepsLog: false)
+        pause(3); press("Light the candle")
+        guard waitForPlan() else { return XCTFail("no board") }
+        pause(1.2); play("stuck")
+        let isOpen = waitForPanel("over", seconds: 25); pause(1.5); keep("R01-14-stuck-with-wax")
+        check("R01-14", isOpen && app.descendants(matching: .any)["All jammed up"].exists,
+              "stuck with wax \(json("board.json")?["wax"] ?? "-"): the title says All jammed up")
+    }
+
+    func testR02_LessMotion() {
+        home(at: 84); press("Settings"); pause(1.5)
+        let row = app.switches.matching(NSPredicate(format: "label CONTAINS 'Less motion'")).firstMatch
+        guard row.exists else { keep("not-found-less-motion"); return XCTFail("no switch") }
+        tap(CGPoint(x: row.frame.maxX - 30, y: row.frame.midY)); pause(1); keep("B-033-switch")
+        press("Back"); pause(2)
+        for name in ["Home", "House", "Map"] {
+            press(name); pause(3)
+            let one = XCUIScreen.main.screenshot().pngRepresentation; keep("B-033-\(name)-1"); pause(2.5)
+            let two = XCUIScreen.main.screenshot().pngRepresentation; keep("B-033-\(name)-2")
+            check("B-033", one == two, "\(name) stands still for 2.5 s")
+        }
+    }
 }
