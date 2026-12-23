@@ -139,7 +139,7 @@ final class ReviewVideos: XCTestCase {
         mark("stuck, fail panel")
         pause(3)
         keep("fail-real")
-        press("Extra jar")
+        pressOnPanel("Extra jar")
         mark("Extra jar with a video (stand-in ad, 1 second)")
         XCTAssertTrue(waitForPanel("none", seconds: 20))
         pause(3)
@@ -202,6 +202,7 @@ final class ReviewVideos: XCTestCase {
         let last = (json("board.json")?["jars"] as? [[Double]] ?? []).count - 1
         for turn in 0..<70 where !events(from: eventsRead).contains(where: { $0.contains(" panel over") }) {
             pourOnBoard([turn % 2 == 0 ? [last - 1, last] : [last, last - 1]])
+            if turn > 34 { pause(1.2) }   // the panel comes soon: do not tap into it
         }
         _ = waitForPanel("over", seconds: 20)
         mark("game over again")
@@ -538,6 +539,15 @@ final class ReviewVideos: XCTestCase {
         }
         note("press \(label)")
         tap(point)
+    }
+
+    /// The booster behind a panel can have the same name: takes the upper one, the button on the panel.
+    func pressOnPanel(_ label: String) {
+        let frames = app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+            .map { $0.frame }.filter { $0.width > 0 }
+        guard let frame = frames.min(by: { $0.minY < $1.minY }) else { return note("BUTTON NOT FOUND: \(label)") }
+        note("press \(label) at \(frame)")
+        tap(CGPoint(x: frame.midX, y: frame.midY))
     }
 
     // MARK: Recording and notes

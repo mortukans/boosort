@@ -186,7 +186,7 @@ extension ReviewVideos {
         keep("bug-gift-double-no-video")
         stopRecording()
         launch(["-preview", "-noAds", "-shot", "level-30", "-panel", "fail"], keepsLog: false)
-        pause(4); keep("state-fail-before-tap"); press("Extra jar"); pause(2)
+        pause(4); keep("state-fail-before-tap"); pressOnPanel("Extra jar"); pause(2)
         keep("state-no-video-fail")
         launch(["-preview", "-noAds", "-shot", "need-more"], keepsLog: false)
         pause(4); press("Watch for one"); pause(2)
