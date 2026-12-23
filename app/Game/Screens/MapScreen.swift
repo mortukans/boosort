@@ -139,6 +139,7 @@ private struct MapScroll: View {
     /// The rows that are really drawn: what is on the screen and some more above and below.
     @State private var drawn: Range<Int>
     @State private var isSettled = false
+    @State private var jump: Task<Void, Never>?
 
     init(width: CGFloat, current: Int, stars: [Int: Int], freed: [String: Int],
          onTap: @escaping (Int) -> Void, onChapter: @escaping (Int) -> Void) {
@@ -189,15 +190,19 @@ private struct MapScroll: View {
         return max(0, index - 12)..<min(MapEntry.all.count, index + 13)
     }
 
-    /// At once, and once more when the screen has its final size.
+    /// At once, and twice more in case the screen gets its final size later. Only one jump at a time: when the progress
+    /// is loaded after the map appeared, the first jump (to level 1) and the right one ran side by side, and the last one
+    /// won. That was the cause of B-018.
     private func show(_ level: Int, _ proxy: ScrollViewProxy) {
         drawn = MapScroll.around(MapEntry.index(of: level))
-        Task { @MainActor in
+        jump?.cancel()
+        jump = Task { @MainActor in
             for _ in 0..<3 {
+                if Task.isCancelled { return }
                 proxy.scrollTo(level, anchor: UnitPoint(x: 0.5, y: 0.56))
                 try? await Task.sleep(nanoseconds: 60_000_000)
             }
-            isSettled = true
+            if !Task.isCancelled { isSettled = true }
         }
     }
 
