@@ -157,7 +157,14 @@ final class PlayThroughTests: XCTestCase {
         usleep(1_500_000)
         frames = (0..<3).map { jar($0).frame }
         assertBoardIsDrawn("level-\(level)-start")
-        XCTAssertTrue(text("Level \(level) done").waitForExistence(timeout: 120), "level \(level) can be won")
+        // Asking all the time slows the game down on the CI simulator, so look only now and then.
+        let end = Date().addingTimeInterval(300)
+        var won = false
+        while !won, Date() < end {
+            sleep(12)
+            won = text("Level \(level) done").exists
+        }
+        XCTAssertTrue(won, "level \(level) can be won")
         keep("level-\(level)-won")
     }
 
@@ -176,12 +183,11 @@ final class PlayThroughTests: XCTestCase {
         let shot = keep(name)
         var area = CGRect.null
         for frame in frames { area = area.union(frame) }
-        let screen = app.frame
-        guard let image = shot.image.cgImage, !area.isNull, screen.width > 0 else {
+        guard let image = shot.image.cgImage, !area.isNull, area.width > 0 else {
             XCTFail("no picture of the board", file: file, line: line)
             return
         }
-        let scale = CGFloat(image.width) / screen.width
+        let scale = shot.image.scale
         let crop = CGRect(x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale)
         guard let board = image.cropping(to: crop) else {
             XCTFail("the board is off screen", file: file, line: line)
