@@ -53,7 +53,6 @@ final class AudioManager {
     private var lastVariant: [String: String] = [:]
     private var lastStart: [String: Date] = [:]
 
-    private var music: AVAudioPlayer?
     private var isMusicOn = true
     private var isSoundOn = true
     private var isSuspended = false
@@ -63,7 +62,7 @@ final class AudioManager {
     private var hintObserver: NSObjectProtocol?
 
     var musicVolume: Float = BooSoundCatalog.musicVolume {
-        didSet { music?.volume = currentMusicTarget }
+        didSet { effects.setMusicVolume(currentMusicTarget, fade: 0) }
     }
 
     /// Read-only state for the settings screen and tests.
@@ -107,13 +106,7 @@ final class AudioManager {
             names.append(sound.file)
         }
         // Reading 45 files takes a while: not on the main thread, so the first screen is there sooner.
-        effects.prepare(files: names.map { filesToLoad($0) }) { [weak self] in self?.updateMusic() }
-        if let musicFile = musicFile, music == nil, let url = EffectPlayer.fileURL(musicFile) {
-            music = try? AVAudioPlayer(contentsOf: url)
-            music?.numberOfLoops = -1
-            music?.volume = 0
-            music?.prepareToPlay()
-        }
+        effects.prepare(files: names.map { filesToLoad($0) }, musicFile: musicFile) { [weak self] in self?.updateMusic() }
     }
 
     func apply(musicOn: Bool, soundOn: Bool) {
@@ -167,17 +160,13 @@ final class AudioManager {
         duckToken += 1
         let token = duckToken
         isDucked = true
-        if let music = music, music.isPlaying {
-            music.setVolume(currentMusicTarget, fadeDuration: 0.08)
-        }
+        effects.setMusicVolume(currentMusicTarget, fade: 0.08)
         let wait = UInt64(max(0.1, seconds) * 1_000_000_000)
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: wait)
             guard let self = self, self.duckToken == token else { return }
             self.isDucked = false
-            if let music = self.music, music.isPlaying {
-                music.setVolume(self.currentMusicTarget, fadeDuration: 1.0)
-            }
+            self.effects.setMusicVolume(self.currentMusicTarget, fade: 1.0)
         }
     }
 
@@ -189,7 +178,6 @@ final class AudioManager {
     /// While an ad is on screen or the app is in the background.
     func suspend() {
         isSuspended = true
-        music?.pause()
         effects.suspend()
     }
 
@@ -210,17 +198,7 @@ final class AudioManager {
     }
 
     private func updateMusic() {
-        guard let music = music else { return }
-        let playerHasOwnMusic = AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
-        if isMusicOn, !isSuspended, !playerHasOwnMusic {
-            if !music.isPlaying {
-                music.volume = 0
-                music.play()
-            }
-            music.setVolume(currentMusicTarget, fadeDuration: BooSoundCatalog.musicFadeIn)
-        } else {
-            music.pause()
-        }
+        effects.setMusic(isOn: isMusicOn && !isSuspended, volume: currentMusicTarget, fade: BooSoundCatalog.musicFadeIn)
     }
 
     /// Random variant, never the one that played last time.
@@ -248,6 +226,8 @@ final class AudioManager {
 ///   on the main thread.
 /// - The players start once and keep running. A new sound only hands over its buffer (`.interrupts`), so nothing is
 ///   stopped, changed and started again for every sound.
+/// - The music player is here too. Two threads that start sound at the same moment can wait for each other for a whole
+///   minute (seen twice in the R02 tests: music on the main thread, effects here, the app stood still on its logo).
 /// - Faster and slower sounds are resampled once and kept. The crash of the review build was inside Apple's live speed
 ///   unit (AUVarispeed); that unit is not used any more.
 ///
@@ -262,6 +242,7 @@ private final class EffectPlayer: @unchecked Sendable {
     private var voices: [String: [AVAudioPlayerNode]] = [:]
     private var nextVoice: [String: Int] = [:]
     private var isSuspended = false
+    private var music: AVAudioPlayer?
     private var engineObserver: NSObjectProtocol?
 
     init() {
@@ -278,9 +259,14 @@ private final class EffectPlayer: @unchecked Sendable {
 
     /// Starts the audio session, reads all files, starts the engine. `ready` runs on the main thread once the session
     /// is active, before the files are read.
-    func prepare(files groups: [[String]], ready: @escaping @MainActor () -> Void) {
+    func prepare(files groups: [[String]], musicFile: String?, ready: @escaping @MainActor () -> Void) {
         queue.async {
             self.activateSession()
+            if self.music == nil, let musicFile = musicFile, let url = EffectPlayer.fileURL(musicFile) {
+                self.music = try? AVAudioPlayer(contentsOf: url)
+                self.music?.numberOfLoops = -1
+                self.music?.volume = 0
+            }
             Task { @MainActor in ready() }
             for files in groups {
                 for file in files { self.load(file) }
@@ -311,6 +297,29 @@ private final class EffectPlayer: @unchecked Sendable {
         }
     }
 
+    /// Starts or pauses the music. Never over the player's own music.
+    func setMusic(isOn: Bool, volume: Float, fade: Double) {
+        queue.async {
+            guard let music = self.music else { return }
+            if isOn, !self.isSuspended, !AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint {
+                if !music.isPlaying {
+                    music.volume = 0
+                    music.play()
+                }
+                music.setVolume(volume, fadeDuration: fade)
+            } else {
+                music.pause()
+            }
+        }
+    }
+
+    func setMusicVolume(_ volume: Float, fade: Double) {
+        queue.async {
+            guard let music = self.music, music.isPlaying else { return }
+            music.setVolume(volume, fadeDuration: fade)
+        }
+    }
+
     /// Silence now. The players start again with the next sound.
     func stopAll() {
         queue.async { self.stopPlayers() }
@@ -319,6 +328,7 @@ private final class EffectPlayer: @unchecked Sendable {
     func suspend() {
         queue.async {
             self.isSuspended = true
+            self.music?.pause()
             self.stopPlayers()
             self.engine.pause()
         }
