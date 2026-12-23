@@ -155,6 +155,9 @@ struct BooShell: View {
     @ObservedObject private var services: GameServices
     @StateObject private var nav: BooNav
     @State private var didSetUp = false
+    /// Measured once in setUp. Never read the window's safe area inside `body`: that starts a layout in the middle of
+    /// the update, SwiftUI then drops the update, and the app stays on the splash screen (R02).
+    @State private var topGap: CGFloat = 0
 
     init(services: GameServices) {
         _services = ObservedObject(wrappedValue: services)
@@ -175,7 +178,7 @@ struct BooShell: View {
         }
         // iPhone SE: no safe area at the top once the status bar is hidden. The design asks for 20 points (R01 B-042).
         .safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear.frame(height: BooPhone.topGap)
+            Color.clear.frame(height: topGap)
         }
         // Text follows the iOS size up to one step (SCREENS.md). More made panels taller than the screen (R01 B-007).
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -290,6 +293,7 @@ struct BooShell: View {
     private func setUp() {
         guard !didSetUp else { return }
         didSetUp = true
+        topGap = BooPhone.topGap()
         #if DEBUG
         BooReview.start()
         #endif
@@ -330,10 +334,11 @@ enum BooPhone {
     /// iPhone SE and other phones without a notch.
     static var isShort: Bool { return UIScreen.main.bounds.height < 700 }
 
-    /// What is missing to the design's 20 points at the top.
-    static var topGap: CGFloat {
+    /// What is missing to the design's 20 points at the top. Not for use inside a view's `body`.
+    static func topGap() -> CGFloat {
+        guard isShort else { return 0 }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let top: CGFloat = scenes.flatMap { $0.windows }.map { $0.safeAreaInsets.top }.max() ?? 0
-        return isShort && top < 20 ? 14 : 0
+        return top < 20 ? 14 : 0
     }
 }
