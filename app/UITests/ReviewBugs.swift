@@ -236,13 +236,13 @@ extension ReviewVideos {
         launch(["-testSave", "-fresh", "-atLevel", "21"], keepsLog: false)
         pause(3); tap(CGPoint(x: 195, y: 633)); pause(2)
         press("Map"); pause(2)
-        let button = app.buttons["Level 2"].firstMatch
+        let button = mapLevel2
         for _ in 0..<16 where !(button.exists && button.frame.midY > 130 && button.frame.midY < 720) {
             _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 600), to: CGPoint(x: 195, y: 250), seconds: 0.4)
             pause(1)
         }
         keep("map-at-level-2")
-        press("Level 2")
+        press(mapLevel2.label)
         if waitForBoard(level: 2) {
             pause(1.5); playToTheEnd(); _ = waitForPanel("win", seconds: 40); pause(2); keep("replay-level-2-won")
         }

@@ -84,11 +84,11 @@ final class ReviewVideos: XCTestCase {
         pause(2)
         press("Map")
         pause(2)
-        for _ in 0..<14 where !app.buttons["Level 2"].exists {
+        for _ in 0..<14 where !mapLevel2.exists {
             _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 600), to: CGPoint(x: 195, y: 200), seconds: 0.4)
             pause(0.8)
         }
-        press("Level 2")
+        press(mapLevel2.label)
         if waitForBoard(level: 2) {
             playToTheEnd()
             _ = waitForPanel("win", seconds: 90)
@@ -514,7 +514,7 @@ final class ReviewVideos: XCTestCase {
             mark("back on the win panel")
         }
         let before = events(from: 0).count
-        press("Next")
+        pressNext()
         answerQuestions(from: before)
     }
 
@@ -559,6 +559,21 @@ final class ReviewVideos: XCTestCase {
         let frame = element.frame
         guard frame.width > 0 else { return nil }
         return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    /// The map says more than the number now: "Level 2. 3 of 3 stars" (B-075).
+    var mapLevel2: XCUIElement {
+        return app.buttons.matching(NSPredicate(format: "label == 'Level 2' OR label BEGINSWITH 'Level 2.'")).firstMatch
+    }
+
+    /// Next on the win panel. After a full screen (the pass) closed, iOS tells the test an old place for this button, 195
+    /// points too high, while the picture and the touches are right. So the place comes from the button below it.
+    func pressNext() {
+        guard let told = place(of: "Next") else { return press("Next") }
+        guard let double = place(of: "Double coins") else { return press("Next") }
+        let real = CGPoint(x: double.x, y: double.y - 78)
+        note("press Next at \(Int(real.x)),\(Int(real.y)), iOS said \(Int(told.x)),\(Int(told.y))")
+        tap(real)
     }
 
     func press(_ label: String, orContains part: String? = nil) {

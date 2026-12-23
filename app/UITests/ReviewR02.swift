@@ -53,8 +53,8 @@ extension ReviewVideos {
             check("B-002 B-003", isWon && started == 0 && hasEvent("level_won level=\(level)", from: before),
                   "level \(level), \(level % 2 == 0 ? "arrow" : "Pause") right after the last move: won")
             pause(3.2)
-            if hasEvent("sheet pass-auto", from: before) { press("Close"); pause(1) }
-            press("Next")
+            if hasEvent("sheet pass-auto", from: before) { press("Close"); pause(1.5) }
+            pressNext()
             pause(0.5)
         }
         stopRecording()
@@ -340,7 +340,7 @@ extension ReviewVideos {
         home(at: 84)
         press("House"); pause(2)
         record("B-057-buy-an-item")
-        tap(CGPoint(x: 150, y: 260)); pause(2); keep("B-057-0-room")
+        tap(CGPoint(x: 150, y: 315)); pause(2); keep("B-057-0-room")
         press("80", orContains: "80"); pause(0.7); keep("B-057-1"); pause(3); keep("B-057-2")
         stopRecording()
         launch(["-preview", "-noAds", "-shot", "gift"], keepsLog: false)
