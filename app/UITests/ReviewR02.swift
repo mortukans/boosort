@@ -336,6 +336,10 @@ extension ReviewVideos {
         press("Map"); pause(2)
         for _ in 0..<8 { _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 620), to: CGPoint(x: 195, y: 200), seconds: 0.35); pause(0.5) }
         mark("Map scrolled down: the picture follows the chapter"); pause(1.5); keep("B-062-map-scrolled")
+        for _ in 0..<12 { _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 250), to: CGPoint(x: 195, y: 720), seconds: 0.12); pause(0.35) }
+        pause(1); keep("B-018-scrolled-up-fast")
+        for _ in 0..<9 { _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 700), to: CGPoint(x: 195, y: 220), seconds: 0.12); pause(0.35) }
+        pause(1); keep("B-018-scrolled-down-fast")
         stopRecording()
         home(at: 84)
         press("House"); pause(2)

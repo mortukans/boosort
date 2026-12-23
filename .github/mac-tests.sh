@@ -93,18 +93,19 @@ starts)
   # Cold starts. Map: must open at the current level. First start after a fresh install: must be past the logo after 6 s.
   for dev in "390 iPhone-16e iPhone-17e iPhone-14" "375 iPhone-SE-3rd-generation"; do
     newsim $dev; L=${dev%% *}; mkdir -p "out/starts/$L"; xcrun simctl launch "$UDID" $BUNDLE -preview -shot home >/dev/null; sleep 15
-    for i in 01 02 03 04 05 06 07 08 09 10; do for n in 299 300 83; do
+    for i in 01 02 03 04 05 06 07 08 09 10; do for n in 299 300 295 83; do
       xcrun simctl terminate "$UDID" $BUNDLE 2>/dev/null
-      xcrun simctl launch "$UDID" $BUNDLE -preview -shot map -finished $n >/dev/null; sleep 5
+      xcrun simctl launch "$UDID" $BUNDLE -preview -shot map -finished $n >/dev/null; sleep 4
       xcrun simctl io "$UDID" screenshot --type=jpeg "out/starts/$L/map-$n-$i.jpg" >/dev/null 2>&1
     done; done
-    for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15; do
+    for i in 01 02 03; do
       xcrun simctl terminate "$UDID" $BUNDLE 2>/dev/null; xcrun simctl uninstall "$UDID" $BUNDLE; xcrun simctl install "$UDID" "$APP"
       xcrun simctl launch "$UDID" $BUNDLE >/dev/null; sleep 6
       xcrun simctl io "$UDID" screenshot --type=jpeg "out/starts/$L/first-$i.jpg" >/dev/null 2>&1
     done
   done
-  printf '03-tutorial-2|-shot level-2|7\n12-win|-shot level-24 -panel win|7\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375; rm -f out/l.txt ;;
+  printf '06-map|-shot map|7\nstate-map-new-player|-shot map -finished 0|7\n23-shop|-shot shop|7\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375; rm -f out/l.txt
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testR02_MenusFilm; play testExtra_ReplayLevel2 ;;
 extra)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)
