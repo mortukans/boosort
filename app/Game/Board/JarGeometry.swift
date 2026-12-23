@@ -108,7 +108,9 @@ struct BoardLayout {
     private(set) var top: CGFloat = 40
 
     /// Tries 1 to 4 rows and keeps the one with the widest jars. A new row must win by 3%.
-    init(size: CGSize, caps: [Int], top: CGFloat = 40) {
+    /// `spare`: height taken away for the tutorial bubble. The rows are chosen as if it were there, so the bubble makes
+    /// the jars of level 3 a little smaller but does not put them all on one shelf (R02).
+    init(size: CGSize, caps: [Int], top: CGFloat = 40, spare: CGFloat = 0) {
         self.size = size
         self.top = top
         let n = caps.count
@@ -116,6 +118,7 @@ struct BoardLayout {
         let usableHeight = size.height - top - 6
         let usableWidth = size.width - 16
         var bestWidth: CGFloat = 0
+        var bestPerW: CGFloat = 1
         var bestRows: [[Int]] = []
 
         for rows in 1...4 {
@@ -136,14 +139,15 @@ struct BoardLayout {
                 perW += JarGeometry.height(cap: tallest, width: 1) + 0.62 + 0.42
             }
             let byWidth = usableWidth / (CGFloat(columns) * 1.33 - 0.10)
-            let candidate = min(byWidth, min(usableHeight / perW, JarGeometry.maxWidth))
+            let candidate = min(byWidth, min((usableHeight + spare) / perW, JarGeometry.maxWidth))
             if bestRows.isEmpty || candidate > bestWidth * 1.03 {
                 bestWidth = candidate
+                bestPerW = perW
                 bestRows = split
             }
         }
 
-        w = max(8, bestWidth)
+        w = max(8, min(bestWidth, usableHeight / bestPerW))
         shelfHeight = min(20, max(13, w * 0.30))
         let heights = bestRows.map { row in
             JarGeometry.height(cap: max(4, row.max() ?? 4), width: w) + w * 0.62

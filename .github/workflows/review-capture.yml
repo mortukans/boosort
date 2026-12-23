@@ -27,6 +27,7 @@ jobs:
           grep -qF "** BUILD SUCCEEDED **" "$GITHUB_WORKSPACE/out/build.txt"
       - name: Soak
         run: |
+          set +e
           APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name "BooSort.app" | head -1); B=lv.boosort.app; F=/tmp/boosort-soak
           RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS'];r.sort(key=lambda x:[int(p) for p in x['version'].split('.')]);print(r[-1]['identifier'])")
           U=$(xcrun simctl create Soak "iPhone 16e" "$RT"); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null

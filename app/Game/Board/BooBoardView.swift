@@ -84,7 +84,11 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     var isEndless: Bool { return session.mode == .endless }
     var isCoaching: Bool { return coachStep < BooCoach.level1.count }
 
-    func start(services: GameServices, size: CGSize) {
+    /// Height that the play screen keeps free below the board for the tutorial bubble.
+    private var coachRoom: CGFloat = 0
+
+    func start(services: GameServices, size: CGSize, coachRoom: CGFloat) {
+        self.coachRoom = coachRoom
         guard scene == nil, !isLoading, size.width > 40, size.height > 80 else { return }
         self.services = services
         BooPlayHUD.shared.supportsTakeBack = true
@@ -160,7 +164,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         let style = styles.contains(progress.jarStyle) ? progress.jarStyle : "classic"
         let scene = BooBoardScene(
             size: size, level: level, restored: restored, history: history, lanterns: lanterns,
-            jarStyle: style, room: BooRules.room(level: isEndless ? boardNumber : session.level, mode: session.mode))
+            jarStyle: style, room: BooRules.room(level: isEndless ? boardNumber : session.level, mode: session.mode),
+            spareHeight: coachRoom)
         scene.isCalm = progress.lessMotion || UIAccessibility.isReduceMotionEnabled
         scene.showsHelper = progress.showsShapeHelper
         scene.output = self
@@ -607,7 +612,7 @@ struct BooBoardView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: model.toast)
-                .onAppear { model.start(services: services, size: geometry.size) }
+                .onAppear { model.start(services: services, size: geometry.size, coachRoom: coachRoom) }
                 #if DEBUG
                 .onChange(of: model.revision) { _, _ in
                     if let scene = model.scene {
@@ -616,7 +621,7 @@ struct BooBoardView: View {
                     }
                 }
                 #endif
-                .onChange(of: geometry.size) { _, size in model.start(services: services, size: size) }
+                .onChange(of: geometry.size) { _, size in model.start(services: services, size: size, coachRoom: coachRoom) }
             }
             if coachRoom > 0 {
                 Color.clear.frame(height: coachRoom)

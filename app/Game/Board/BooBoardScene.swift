@@ -52,6 +52,8 @@ final class BooBoardScene: SKScene {
     private(set) var history: [BooState]
     private(set) var selected: Int?
     private(set) var isOver = false
+    /// See BoardLayout: the height of the tutorial bubble below the board.
+    private let spareHeight: CGFloat
     /// The families of this board in the order they join the game (the counter row).
     let families: [Int]
     /// Which family lights each finished jar, so a restored board shows the same lanterns.
@@ -94,15 +96,16 @@ final class BooBoardScene: SKScene {
     private let coachHand = SKSpriteNode(texture: BooArt.shared.image("hand"))
 
     init(size: CGSize, level: BooLevel, restored: BooState?, history: [BooState] = [], lanterns: [Int: Int] = [:],
-         jarStyle: String, room: String, demo: Bool = false) {
+         jarStyle: String, room: String, demo: Bool = false, spareHeight: CGFloat = 0) {
         let start = restored ?? BooState(level: level)
         state = start
         self.history = restored == nil ? [] : history
         families = level.families
         isDemo = demo
+        self.spareHeight = spareHeight
         self.jarStyle = jarStyle
         shelfName = "shelf_\(room)"
-        layout = BoardLayout(size: size, caps: start.jars.map { $0.cap }, top: demo ? 22 : 40)
+        layout = BoardLayout(size: size, caps: start.jars.map { $0.cap }, top: demo ? 22 : 40, spare: spareHeight)
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = .clear
@@ -176,7 +179,7 @@ final class BooBoardScene: SKScene {
 
     private func build() {
         GhostTextures.shared.preload(families: families) {}
-        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap }, top: isDemo ? 22 : 40)
+        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap }, top: isDemo ? 22 : 40, spare: spareHeight)
         guard !layout.slots.isEmpty else { return }
         fx.w = layout.w
         fx.isCalm = isCalm
@@ -243,7 +246,7 @@ final class BooBoardScene: SKScene {
     }
 
     private func relayout(animated: Bool) {
-        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap }, top: isDemo ? 22 : 40)
+        layout = BoardLayout(size: size, caps: state.jars.map { $0.cap }, top: isDemo ? 22 : 40, spare: spareHeight)
         guard layout.slots.count == jars.count else { return }
         fx.w = layout.w
         shelves.forEach { $0.removeFromParent() }
