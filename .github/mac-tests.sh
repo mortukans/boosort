@@ -104,8 +104,10 @@ starts)
       xcrun simctl io "$UDID" screenshot --type=jpeg "out/starts/$L/first-$i.jpg" >/dev/null 2>&1
     done
   done
-  printf '06-map|-shot map|7\nstate-map-new-player|-shot map -finished 0|7\n23-shop|-shot shop|7\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375; rm -f out/l.txt
-  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testR02_MenusFilm; play testExtra_ReplayLevel2; play testR02_LessMotion ;;
+  printf '06-map|-shot map|7\nstate-map-new-player|-shot map -finished 0|7\nstate-map-end|-shot map -finished 299|7\nstate-map-300-won|-shot map -finished 300|7\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375
+  newsim 440 iPhone-17-Pro-Max iPhone-16-Pro-Max; bash $S/shots.sh out/l.txt out/screens/440
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; bash $S/shots.sh out/l.txt out/screens/390; rm -f out/l.txt
+  startrecorder; play testR02_MenusFilm; play testExtra_ReplayLevel2; play testR02_LessMotion ;;
 extra)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)
