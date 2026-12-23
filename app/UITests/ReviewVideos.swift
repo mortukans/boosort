@@ -5,9 +5,9 @@ import XCTest
 /// The app writes board.json, plan.json and events.log to `folder` (BooReview, Debug builds only).
 final class ReviewVideos: XCTestCase {
     private let folder = URL(fileURLWithPath: "/tmp/boosort-review")
-    private var app: XCUIApplication!
+    var app: XCUIApplication!
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    private var lastPlan = 0
+    var lastPlan = 0
     private var eventsRead = 0
     private var clip: (name: String, start: Date)?
 
@@ -321,12 +321,12 @@ final class ReviewVideos: XCTestCase {
         }
     }
 
-    private func playToTheEnd() {
+    func playToTheEnd() {
         play("win")
     }
 
     /// Plays the way to win (or to get stuck) that the app found for the board on screen: two real touches per move.
-    private func play(_ way: String, first: Int = 99) {
+    func play(_ way: String, first: Int = 99) {
         guard let plan = plan() else { return }
         lastPlan = plan.id
         let moves = Array((way == "win" ? plan.win : plan.stuck).prefix(first))
@@ -337,7 +337,7 @@ final class ReviewVideos: XCTestCase {
         }
     }
 
-    private struct Plan {
+    struct Plan {
         var id = 0
         var level = 0
         var jars: [CGPoint] = []
@@ -350,7 +350,7 @@ final class ReviewVideos: XCTestCase {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    private func plan() -> Plan? {
+    func plan() -> Plan? {
         guard let made = json("plan.json"), let id = made["id"] as? Int else { return nil }
         let jars = (made["jars"] as? [[Double]] ?? []).map { CGPoint(x: $0[0], y: $0[1]) }
         return Plan(id: id, level: made["level"] as? Int ?? 0, jars: jars,
@@ -362,7 +362,7 @@ final class ReviewVideos: XCTestCase {
         return (now?["level"] as? Int ?? -1, now?["moves"] as? Int ?? -1)
     }
 
-    private func waitForPlan(any: Bool = false, seconds: Double = 45) -> Bool {
+    func waitForPlan(any: Bool = false, seconds: Double = 45) -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
             if let plan = plan(), any || plan.id > lastPlan { return true }
@@ -372,7 +372,7 @@ final class ReviewVideos: XCTestCase {
         return false
     }
 
-    private func waitForBoard(level: Int?) -> Bool {
+    func waitForBoard(level: Int?) -> Bool {
         let end = Date().addingTimeInterval(60)
         while Date() < end {
             if let plan = plan(), plan.id > lastPlan, level == nil || plan.level == level { return true }
@@ -384,7 +384,7 @@ final class ReviewVideos: XCTestCase {
     }
 
     /// Waits until a panel is open. A full-screen ad or the tracking question may come first: closes them like a player.
-    private func waitForPanel(_ name: String, seconds: Double) -> Bool {
+    func waitForPanel(_ name: String, seconds: Double) -> Bool {
         let end = Date().addingTimeInterval(seconds)
         let start = Date()
         var tries = 0
@@ -438,7 +438,7 @@ final class ReviewVideos: XCTestCase {
 
     // MARK: Touches
 
-    private func tap(_ point: CGPoint) { taps([point], every: 0) }
+    func tap(_ point: CGPoint) { taps([point], every: 0) }
 
     private func taps(_ points: [CGPoint], every: Double) {
         let values = points.map { NSValue(cgPoint: $0) }
@@ -450,7 +450,7 @@ final class ReviewVideos: XCTestCase {
         }
     }
 
-    private func place(of label: String, orContains part: String? = nil) -> CGPoint? {
+    func place(of label: String, orContains part: String? = nil) -> CGPoint? {
         var element = app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last
             ?? app.buttons[label].firstMatch
         if !element.waitForExistence(timeout: 6), let part = part {
@@ -462,7 +462,7 @@ final class ReviewVideos: XCTestCase {
         return CGPoint(x: frame.midX, y: frame.midY)
     }
 
-    private func press(_ label: String, orContains part: String? = nil) {
+    func press(_ label: String, orContains part: String? = nil) {
         guard let point = place(of: label, orContains: part) else {
             keep("not-found-\(label)")
             note("BUTTON NOT FOUND: \(label)")
@@ -474,7 +474,7 @@ final class ReviewVideos: XCTestCase {
 
     // MARK: Recording and notes
 
-    private func launch(_ arguments: [String], keepsLog: Bool) {
+    func launch(_ arguments: [String], keepsLog: Bool) {
         for file in ["plan.json", "board.json"] + (keepsLog ? [] : ["events.log"]) {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
@@ -484,12 +484,12 @@ final class ReviewVideos: XCTestCase {
         app.launch()
     }
 
-    private func events(from: Int) -> [String] {
+    func events(from: Int) -> [String] {
         let text = (try? String(contentsOf: folder.appendingPathComponent("events.log"), encoding: .utf8)) ?? ""
         return Array(text.split(separator: "\n").map(String.init).dropFirst(from))
     }
 
-    private func record(_ name: String) {
+    func record(_ name: String) {
         try? name.write(to: folder.appendingPathComponent("record"), atomically: true, encoding: .utf8)
         let running = folder.appendingPathComponent("recording").path
         let end = Date().addingTimeInterval(30)
@@ -498,7 +498,7 @@ final class ReviewVideos: XCTestCase {
         note("RECORDING \(name)")
     }
 
-    private func stopRecording() {
+    func stopRecording() {
         guard let clip = clip else { return }
         note("RECORDING STOPPED \(clip.name)")
         self.clip = nil
@@ -509,14 +509,14 @@ final class ReviewVideos: XCTestCase {
     }
 
     /// A line for video/INDEX.md: seconds into the recording, and what happens.
-    private func mark(_ what: String) {
+    func mark(_ what: String) {
         guard let clip = clip else { return note(what) }
         let at = Int(Date().timeIntervalSince(clip.start))
         append("index.txt", "\(clip.name) \(at / 60):\(String(format: "%02d", at % 60)) \(what)")
         note(what)
     }
 
-    private func note(_ text: String) {
+    func note(_ text: String) {
         print("[REVIEW] \(text)")
         append("notes.txt", "\(name) \(text)")
     }
@@ -527,12 +527,12 @@ final class ReviewVideos: XCTestCase {
         try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
-    private func keep(_ name: String) {
+    func keep(_ name: String) {
         let shot = XCUIScreen.main.screenshot()
         try? shot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
     }
 
-    private func pause(_ seconds: Double) { usleep(useconds_t(seconds * 1_000_000)) }
+    func pause(_ seconds: Double) { usleep(useconds_t(seconds * 1_000_000)) }
 }
 
 private extension XCUIApplication {

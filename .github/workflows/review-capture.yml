@@ -46,6 +46,8 @@ jobs:
           - { id: rules-and-hard, device: iPhone 16e, tests: "test03_NewRules test04_HardLevel" }
           - { id: fail-modes-shop, device: iPhone 16e, tests: "test05_FailAndRevive test06_Modes test09_ShopWithPrices" }
           - { id: menus-stress, device: iPhone 16e, tests: "test07_AllMenus test08_Stress" }
+          - { id: bugs-1, device: iPhone 16e, tests: "testBug01_LeaveDuringCelebration testBug02_RestartDuringCelebration testBug03_TutorialJam testBug04_EndlessBestLost testBug05_StuckBoardWithoutPanel testBug06_EndlessUndosRefill" }
+          - { id: bugs-2, device: iPhone 16e, tests: "testBug07_ExtraJarLost testBug08_NoWayOutOffer testBug09_MapPosition testBug10_RoomLightsWithoutEffect testBug11_BackAfterLevel300 testBug12_GiftDoubleSilent" }
           - { id: shots-390, device: iPhone 16e, shots: "screens-390.txt:390" }
           - { id: shots-375, device: iPhone SE (3rd generation), shots: "screens-other.txt:375" }
           - { id: shots-440, device: iPhone 17 Pro Max, shots: "screens-other.txt:440" }
@@ -64,6 +66,10 @@ jobs:
             IFS=: read -r LIST SIZE <<< "${{ matrix.shots }}"
             bash $S/shots.sh "$S/$LIST" "out/screens/$SIZE" | tee "out/shots-$SIZE.log"
             if [ "$SIZE" = 390 ]; then
+              xcrun simctl ui "$UDID" content_size accessibility-extra-large
+              printf '%s\n' 'large-text-how-to-play|-shot how-to-play|10' 'large-text-settings|-shot settings|10' 'large-text-play|-shot level-56|10' 'large-text-win|-shot level-24 -panel win|10' > large.txt
+              bash $S/shots.sh large.txt out/screens/large-text
+              xcrun simctl ui "$UDID" content_size large
               # Flights and a family set free: many pictures while level 12 plays itself.
               xcrun simctl terminate "$UDID" lv.boosort.app
               xcrun simctl launch "$UDID" lv.boosort.app -preview -shot level-12 -autoplay >/dev/null; sleep 4
