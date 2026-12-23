@@ -111,6 +111,9 @@ starts)
 extra)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)
+  newsim 375 iPhone-SE-3rd-generation
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  printf '23-shop|-shot shop|6\n25-settings|-shot settings|6\n23-shop-12500-coins|-shot shop -coins 12500|6\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375-largest-text; rm -f out/l.txt
   newsim 390 iPhone-16e iPhone-17e iPhone-14
   xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$UDID" \
     -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
