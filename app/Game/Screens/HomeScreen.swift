@@ -28,7 +28,7 @@ struct BooHomeScreen: View {
 
     var body: some View {
         ZStack {
-            ShellBackground(image: "bg_sky")
+            ShellBackground(image: "bg_sky", hasDust: true)
             VStack(spacing: 0) {
                 header
                 ShellHouseView(finished: finished, freed: progress.freed, items: progress.houseItems, newRoom: newRoom)
@@ -267,6 +267,7 @@ struct ShellHouseView: View {
     private struct Placement: Identifiable {
         let id: Int
         let image: String
+        let blink: String
         let center: CGPoint
         let height: CGFloat
     }
@@ -303,16 +304,12 @@ struct ShellHouseView: View {
                     .mask(ShellRectMask(rects: itemRects, scale: scale))
             }
             ForEach(placements) { place in
-                Image(place.image)
-                    .resizable()
-                    .scaledToFit()
+                ShellBlinkGhost(image: place.image, blink: place.blink)
                     .frame(height: place.height * scale)
                     .modifier(ShellFloat(amount: 5, duration: 1.7, delay: Double(place.id) * 0.45))
                     .position(x: place.center.x * scale, y: place.center.y * scale)
             }
-            Image("wisp_happy")
-                .resizable()
-                .scaledToFit()
+            ShellBlinkGhost(image: "wisp_happy", blink: "wisp_blink")
                 .frame(height: 170 * scale)
                 .modifier(ShellFloat(amount: 8, duration: 2.0))
                 .position(x: 150 * scale, y: 150 * scale)
@@ -369,6 +366,7 @@ struct ShellHouseView: View {
             let height = min(rect.height * 0.55, 120)
             let face = k % 3 == 0 ? "happy" : "idle"
             out.append(Placement(id: k, image: ShellArt.ghost(family, pose: "free", face: face),
+                                 blink: ShellArt.ghost(family, pose: "free", face: "sleep"),
                                  center: CGPoint(x: x, y: y), height: height))
         }
         return out

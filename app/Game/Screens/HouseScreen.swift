@@ -385,6 +385,16 @@ private struct BooHouseGhosts: View {
         }
     }
 
+    /// B-073: eyes closed for 0.13 s, 2.3 to 6.7 s apart, every ghost at its own time. Worked out from the clock.
+    private static func isBlinking(_ family: Int, at time: Double) -> Bool {
+        guard time > 0 else { return false }
+        let turn = (time / 4.5 + Double(family) * 0.37).rounded(.down)
+        let into = time - (turn - Double(family) * 0.37) * 4.5
+        let mixed = sin(turn * 12.9898 + Double(family) * 78.233) * 43_758.5453
+        let start = (mixed - mixed.rounded(.down)) * 2.2
+        return into >= start && into < start + 0.13
+    }
+
     private func layer(time t: Double) -> some View {
         // Ghost width on screen: clamp(scale x 74, 19, 64) points, as in main.js.
         let screenW = min(64, max(19, scale * 74))
@@ -402,7 +412,8 @@ private struct BooHouseGhosts: View {
                 let x = r.minX + cell * (CGFloat(slot.index) + 0.5) + swayX
                 let y = r.minY + r.height * 0.46 + swayY
                 let tilt = sin(t * 1000 / 900 + slot.phase) * 5
-                let mood = sin(t / 2.6 + slot.phase) > 0.6 ? "happy" : "idle"
+                let mood = BooHouseGhosts.isBlinking(slot.family, at: t)
+                    ? "sleep" : (sin(t / 2.6 + slot.phase) > 0.6 ? "happy" : "idle")
                 BooMetaGhost(family: slot.family, mood: mood, width: w, glow: 0.5)
                     .rotationEffect(.degrees(tilt))
                     .frame(width: w * 1.9, height: w * 1.9)
@@ -412,7 +423,7 @@ private struct BooHouseGhosts: View {
                 let ww = min(58, max(34, scale * 120)) / max(scale, 0.01)
                 let x: CGFloat = 96 + CGFloat(sin(t * 1000 / 2100)) * 14 / max(scale, 0.01)
                 let y: CGFloat = 120 + CGFloat(sin(t * 1000 / 900)) * 7 / max(scale, 0.01)
-                Image("wisp_idle")
+                Image(BooHouseGhosts.isBlinking(12, at: t) ? "wisp_blink" : "wisp_idle")
                     .resizable()
                     .scaledToFit()
                     .frame(width: ww, height: ww * 1.12)

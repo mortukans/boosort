@@ -21,7 +21,7 @@ struct BooMapScreen: View {
     var body: some View {
         ZStack {
             let chapter = visibleChapter ?? ShellArt.chapter(of: current)
-            ShellBackground(image: ShellArt.background(chapter: chapter), dim: 0.16)
+            ShellBackground(image: ShellArt.background(chapter: chapter), dim: 0.16, hasDust: true)
                 .id(chapter)
                 .transition(.opacity)
             VStack(spacing: 0) {

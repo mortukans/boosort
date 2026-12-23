@@ -77,6 +77,8 @@ func shellTap(_ services: GameServices) {
 struct ShellBackground: View {
     let image: String
     var dim: Double = 0
+    /// The drifting lights: on Home and the Map, not on the splash.
+    var hasDust = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -89,10 +91,36 @@ struct ShellBackground: View {
                     .clipped()
                 ShellArt.nightDeep.opacity(dim)
                 BooRoomShade()
+                if hasDust { BooDust(room: String(image.dropFirst(3))) }
             }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+    }
+}
+
+/// B-073: a ghost on Home that closes its eyes for 0.13 s every 2 to 7 s, every ghost at its own time.
+struct ShellBlinkGhost: View {
+    @Environment(\.booIsCalm) private var isCalm
+    let image: String
+    let blink: String
+    @State private var isBlinking = false
+
+    var body: some View {
+        Image(isBlinking ? blink : image)
+            .resizable()
+            .scaledToFit()
+            .task(id: isCalm) {
+                isBlinking = false
+                guard !isCalm, !ShellArt.isStill else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 2...7) * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    isBlinking = true
+                    try? await Task.sleep(nanoseconds: 130_000_000)
+                    isBlinking = false
+                }
+            }
     }
 }
 

@@ -73,9 +73,73 @@ struct BooMetaBackground: View {
                     .clipped()
                 Color(booMetaHex: 0x0B0522).opacity(shade)
                 BooRoomShade()
+                BooDust(room: String(image.dropFirst(3)))
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// B-073: 20 soft lights that drift up slowly in front of the room picture and behind everything else (fx.dust in the
+/// prototype's main.js: size, speed, sway and brightness are the same). One Canvas, 20 pictures a second.
+struct BooDust: View {
+    @Environment(\.booIsCalm) private var isCalm
+    /// The room of the picture behind: every room has its own light.
+    let room: String
+
+    private struct Speck {
+        let x: Double
+        let y: Double
+        /// Points.
+        let radius: Double
+        /// Part of the height per second.
+        let speed: Double
+        let phase: Double
+    }
+
+    private static let specks: [Speck] = (0..<20).map { _ in
+        Speck(x: Double.random(in: 0...1), y: Double.random(in: 0...1), radius: Double.random(in: 3...12),
+              speed: Double.random(in: 0.004...0.016), phase: Double.random(in: 0...9))
+    }
+
+    private var color: Color {
+        switch room {
+        case "porch": return Color(booMetaHex: 0xFFCF8A)
+        case "kitchen": return Color(booMetaHex: 0xC8FFD8)
+        case "cellar": return Color(booMetaHex: 0xA8F0FF)
+        case "tower": return Color(booMetaHex: 0xFFF0B8)
+        default: return Color(booMetaHex: 0xFFD9A0)
+        }
+    }
+
+    var body: some View {
+        if !isCalm {
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: ShellArt.isStill)) { context in
+                let time: Double = ShellArt.isStill ? 0 : context.date.timeIntervalSinceReferenceDate
+                Canvas { canvas, size in
+                    draw(&canvas, size: size, time: time)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func draw(_ canvas: inout GraphicsContext, size: CGSize, time: Double) {
+        canvas.blendMode = .plusLighter
+        let light = Gradient(colors: [color, color.opacity(0)])
+        for speck in BooDust.specks {
+            // From just below the bottom to just above the top, then again.
+            var y: Double = (speck.y - speck.speed * time).truncatingRemainder(dividingBy: 1.06)
+            if y < -0.03 { y += 1.06 }
+            let x: Double = speck.x + sin(time / 2.6 + speck.phase) * 0.02
+            let center = CGPoint(x: x * size.width, y: y * size.height)
+            let box = CGRect(x: center.x - speck.radius, y: center.y - speck.radius,
+                             width: speck.radius * 2, height: speck.radius * 2)
+            canvas.opacity = 0.2 + 0.16 * sin(speck.phase + time / 0.9)
+            canvas.fill(Path(ellipseIn: box), with: .radialGradient(
+                light, center: center, startRadius: 0, endRadius: speck.radius))
+        }
     }
 }
 
