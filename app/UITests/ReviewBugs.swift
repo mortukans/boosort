@@ -209,4 +209,23 @@ extension ReviewVideos {
         guard waitForBoard(level: 300) else { return }
         pause(1); playToTheEnd(); _ = waitForPanel("win", seconds: 60); pause(2.5); keep("state-win-last-level")
     }
+
+    /// Restart in the 1.75 s between the win sound and the win panel: the ad of the finished level comes over the new one.
+    func testExtra_RestartThenAd() {
+        guard open(5) else { return XCTFail("no board") }
+        let restart = place(of: "Restart") ?? CGPoint(x: 352, y: 90)
+        record("bug-restart-then-ad")
+        playToTheEnd()
+        let end = Date().addingTimeInterval(20)
+        while Date() < end, !events(from: 0).contains(where: { $0.contains("level_won") }) { pause(0.05) }
+        pause(0.4)
+        tap(restart)
+        pause(1)
+        lastPlan = 0
+        play("win", first: 4)
+        pause(3)
+        keep("bug-restart-then-ad")
+        stopRecording()
+        note("events: " + events(from: 0).suffix(8).joined(separator: " // "))
+    }
 }

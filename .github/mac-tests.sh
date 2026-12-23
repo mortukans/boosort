@@ -75,7 +75,7 @@ bugs)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in $(grep -oE "func testBug[A-Za-z0-9_]+" app/UITests/ReviewBugs.swift | awk '{print $2}'); do play $t; done ;;
 extra)
-  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RealStates ;;
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)
   newsim 390 iPhone-16e iPhone-17e iPhone-14
   xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$UDID" \
