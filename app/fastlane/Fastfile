@@ -72,8 +72,13 @@ platform :ios do
       project: XCODEPROJ, scheme: SCHEME, configuration: "Release",
       export_method: "app-store", clean: true,
       output_directory: "build", output_name: "BooSort.ipa",
-      # TestFlight tester builds open everything (SeedSaves.maxedForTesting); App Store builds set TESTER_MAX=0
-      xcargs: ENV["TESTER_MAX"] == "1" ? "-allowProvisioningUpdates ALLOW_TEST_ADS=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) TESTER_MAX'" : "-allowProvisioningUpdates",
+      # TESTER_MAX=1 opens everything (BooTester). TEST_ADS=1 only allows Google's test ads. App Store builds use neither:
+      # then Scripts/check-config.sh stops a build that still has test ads in it.
+      xcargs: [
+        "-allowProvisioningUpdates",
+        (ENV["TESTER_MAX"] == "1" || ENV["TEST_ADS"] == "1") ? "ALLOW_TEST_ADS=YES" : nil,
+        ENV["TESTER_MAX"] == "1" ? "SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) TESTER_MAX'" : nil,
+      ].compact.join(" "),
       export_options: { provisioningProfiles: { APP_ID => profile } },
     )
 

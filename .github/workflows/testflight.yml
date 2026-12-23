@@ -9,9 +9,13 @@ on:
         required: false
         default: ''
       tester_max:
-        description: "Tester build: maxed-out account, everything unlocked (turn OFF for an App Store submission build)"
+        description: "Tester build: all 300 levels open and 5,000 coins (never for the App Store). Includes test ads."
         type: boolean
-        default: true
+        default: false
+      test_ads:
+        description: "TestFlight build with Google's TEST ads and a normal new player (never for the App Store)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +42,7 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}
       RELEASE_NOTES: ${{ inputs.release_notes }}
       TESTER_MAX: ${{ inputs.tester_max && '1' || '0' }}
+      TEST_ADS: ${{ inputs.test_ads && '1' || '0' }}
       FASTLANE_SKIP_UPDATE_CHECK: '1'
       LC_ALL: en_US.UTF-8
       LANG: en_US.UTF-8
