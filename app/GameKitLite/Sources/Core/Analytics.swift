@@ -129,6 +129,10 @@ protocol AnalyticsLogging: AnyObject {
 /// Prints events to the Xcode console (filter on "analytics").
 @MainActor
 final class ConsoleAnalytics: AnalyticsLogging {
+    #if DEBUG
+    /// Review capture: gets every event line (BooReview).
+    static var mirror: ((String) -> Void)?
+    #endif
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "game", category: "analytics")
 
     func log(_ event: AnalyticsEvent) {
@@ -136,5 +140,8 @@ final class ConsoleAnalytics: AnalyticsLogging {
         let text = params.keys.sorted().map { key in "\(key)=\(params[key] ?? "")" }.joined(separator: " ")
         let line = "\(event.name) \(text)"
         logger.info("\(line, privacy: .public)")
+        #if DEBUG
+        ConsoleAnalytics.mirror?(line)
+        #endif
     }
 }

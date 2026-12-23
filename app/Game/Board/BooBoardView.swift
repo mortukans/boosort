@@ -512,6 +512,13 @@ struct BooBoardView: View {
                 }
                 .animation(.easeOut(duration: 0.2), value: model.toast)
                 .onAppear { model.start(services: services, size: geometry.size) }
+                #if DEBUG
+                .onChange(of: model.revision) { _, _ in
+                    if let scene = model.scene {
+                        BooReview.board(scene, area: geometry.frame(in: .global), session: session)
+                    }
+                }
+                #endif
                 .onChange(of: geometry.size) { _, size in model.start(services: services, size: size) }
             }
             boosterBar

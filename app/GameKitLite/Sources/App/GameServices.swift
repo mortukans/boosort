@@ -43,7 +43,10 @@ final class GameServices: ObservableObject {
         if isLive {
             ads = AdMobAdsManager(config: appConfig, analytics: analytics)
         } else {
-            ads = MockAdsManager()
+            let mock = MockAdsManager()
+            // `-noAds`: how rewarded buttons look without a video.
+            mock.isAdAvailable = !ProcessInfo.processInfo.arguments.contains("-noAds")
+            ads = mock
         }
         let director = AdDirector(ads: ads, store: store, config: config, save: save, analytics: analytics)
         let audio = AudioManager()

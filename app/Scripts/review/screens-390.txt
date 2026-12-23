@@ -1,0 +1,59 @@
+01-splash|-shot splash|10
+02-tutorial-1|-shot level-1|10
+03-tutorial-2|-shot level-2|10
+04-tutorial-3|-shot level-3|10
+05-home|-shot home|10
+06-map|-shot map|10
+07-play|-shot level-56|10
+08-play-late|-shot level-290|12
+09-new-twist|-shot level-31 -panel new-twist|10
+10-pause|-shot level-56 -panel pause|10
+11-how-to-play|-shot how-to-play|10
+12-win|-shot level-24 -panel win|10
+13-fail|-shot level-30 -panel fail|10
+14-need-more|-shot need-more|10
+15-daily|-shot daily|10
+16-endless|-shot endless|10
+17-endless-play|-shot endless-play|12
+18-endless-over|-shot endless-over|12
+19-house-room|-shot house|10
+20-families|-shot families|10
+21-family-card|-shot family-card|10
+22-gift|-shot gift|10
+23-shop|-shot shop|12
+24-pass|-shot pass|12
+25-settings|-shot settings|10
+level-001|-shot level-1|8
+level-051|-shot level-51|8
+level-101|-shot level-101|8
+level-151|-shot level-151|8
+level-201|-shot level-201|8
+level-251|-shot level-251|8
+level-010|-shot level-10|8
+level-060|-shot level-60|8
+level-140|-shot level-140|8
+level-240|-shot level-240|10
+level-290|-shot level-290|10
+level-300|-shot level-300|10
+level-011|-shot level-11|8
+level-031|-shot level-31|8
+level-011-rule-card|-shot level-11 -panel new-twist|8
+level-031-rule-card|-shot level-31 -panel new-twist|8
+level-051-rule-card|-shot level-51 -panel new-twist|8
+level-101-rule-card|-shot level-101 -panel new-twist|8
+level-151-rule-card|-shot level-151 -panel new-twist|8
+level-201-rule-card|-shot level-201 -panel new-twist|8
+popup-need-jars|-shot need-jars|10
+popup-need-undo|-shot need-undo|10
+popup-need-coins|-shot need-coins|10
+popup-need-hints-no-coins|-shot need-more -coins 20|10
+popup-fail-no-coins|-shot level-30 -panel fail -coins 20|10
+popup-family-unknown|-shot family-unknown|10
+state-daily-solved|-shot daily -dailySolved|10
+state-home-daily-solved|-shot home -dailySolved|10
+state-home-first-day|-shot home -finished 3 -coins 175|10
+state-home-all-300-won|-shot home -finished 300|10
+state-map-new-player|-shot map -finished 0|10
+state-map-end|-shot map -finished 299|10
+state-families-new-player|-shot families -finished 3|10
+state-win-last-level|-shot level-300 -panel win|10

@@ -152,6 +152,7 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: lv.boosort.app.uitests
+        SWIFT_OBJC_BRIDGING_HEADER: UITests/ReviewTouch.h
         TEST_TARGET_NAME: BooSort
 
 schemes:

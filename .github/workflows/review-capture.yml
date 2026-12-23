@@ -1,0 +1,114 @@
+name: Review capture
+# Pictures, recordings and logs for the independent review. Runs only on the branch review-*.
+on:
+  push:
+    branches: ["review-*"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: app
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"
+          brew install xcodegen && xcodegen generate
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          { xcodebuild -version; git rev-parse HEAD; } > "$GITHUB_WORKSPACE/out/build.txt"
+          xcodebuild clean build-for-testing -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO >> "$GITHUB_WORKSPACE/out/build.txt" 2>&1 || true
+          grep -E "error:|[*][*] TEST BUILD" "$GITHUB_WORKSPACE/out/build.txt" | sort -u | head -60
+          cp "$RUNNER_TEMP"/dd/SourcePackages/workspace-state.json "$GITHUB_WORKSPACE/out/packages.json" || true
+          grep -qF "** TEST BUILD SUCCEEDED **" "$GITHUB_WORKSPACE/out/build.txt"
+          tar czf "$GITHUB_WORKSPACE/products.tgz" -C "$RUNNER_TEMP/dd/Build/Products" .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-build, path: out/, retention-days: 10 }
+      - uses: actions/upload-artifact@v4
+        with: { name: products, path: products.tgz, retention-days: 3, compression-level: 0 }
+  capture:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: first-start-and-ads, device: iPhone 16e, tests: "test01_FirstStart test02_AdsLevels4To20" }
+          - { id: rules-and-hard, device: iPhone 16e, tests: "test03_NewRules test04_HardLevel" }
+          - { id: fail-modes-shop, device: iPhone 16e, tests: "test05_FailAndRevive test06_Modes test09_ShopWithPrices" }
+          - { id: menus-stress, device: iPhone 16e, tests: "test07_AllMenus test08_Stress" }
+          - { id: shots-390, device: iPhone 16e, shots: "screens-390.txt:390" }
+          - { id: shots-375, device: iPhone SE (3rd generation), shots: "screens-other.txt:375" }
+          - { id: shots-440, device: iPhone 17 Pro Max, shots: "screens-other.txt:440" }
+          - { id: tests, device: iPhone 16e, full: "1" }
+          - { id: perf, device: iPhone 16e, perf: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: products }
+      - name: Capture
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"
+          source app/Scripts/review/sim.sh "${{ matrix.device }}"
+          S=app/Scripts/review
+          if [ -n "${{ matrix.shots }}" ]; then
+            IFS=: read -r LIST SIZE <<< "${{ matrix.shots }}"
+            bash $S/shots.sh "$S/$LIST" "out/screens/$SIZE" | tee "out/shots-$SIZE.log"
+            if [ "$SIZE" = 390 ]; then
+              # Flights and a family set free: many pictures while level 12 plays itself.
+              xcrun simctl terminate "$UDID" lv.boosort.app
+              xcrun simctl launch "$UDID" lv.boosort.app -preview -shot level-12 -autoplay >/dev/null; sleep 4
+              mkdir -p out/screens/burst
+              for i in $(seq -w 1 40); do xcrun simctl io "$UDID" screenshot "out/screens/burst/$i.png" >/dev/null 2>&1; done
+            fi
+          fi
+          if [ -n "${{ matrix.tests }}" ]; then
+            xcrun simctl uninstall "$UDID" lv.boosort.app
+            xcrun simctl spawn "$UDID" log stream --level info --predicate 'process == "BooSort"' > out/console-${{ matrix.id }}.txt 2>&1 & L=$!
+            bash $S/recorder.sh & R=$!
+            ONLY=""; for t in ${{ matrix.tests }}; do ONLY="$ONLY -only-testing:BooSortUITests/ReviewVideos/$t"; done
+            xcodebuild test-without-building -xctestrun "$RUNFILE" -destination "id=$UDID" $ONLY \
+              -parallel-testing-enabled NO > out/run-${{ matrix.id }}.txt 2>&1 || true
+            kill $R $L || true
+            cp -R /tmp/boosort-review "out/review-${{ matrix.id }}"
+            grep -E "REVIEW|error:|Test Case.*(passed|failed)" out/run-${{ matrix.id }}.txt | tail -150
+          fi
+          if [ -n "${{ matrix.full }}" ]; then
+            xcodebuild test-without-building -xctestrun "$RUNFILE" -destination "id=$UDID" -parallel-testing-enabled NO \
+              -skip-testing:BooSortUITests/ReviewVideos -retry-tests-on-failure -test-iterations 2 > out/tests.txt 2>&1 || true
+            grep -E "error:|Test Case.*(passed|failed)|Executed" out/tests.txt | tail -90
+          fi
+          if [ -n "${{ matrix.perf }}" ]; then
+            for c in "level-1:40" "level-140:60" "level-300:75" "endless-play:330"; do
+              N=${c%%:*}; rm -rf /tmp/boosort-perf
+              xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
+              xcrun simctl launch "$UDID" lv.boosort.app -preview -autoplay -shot "$N" -review /tmp/boosort-perf
+              sleep "${c##*:}"
+              { echo "== $N"; cat /tmp/boosort-perf/events.log /tmp/boosort-perf/perf.log; } >> out/performance-raw.txt
+              xcrun simctl io "$UDID" screenshot "out/perf-$N.png" || true
+            done
+            for i in 1 2 3 4 5; do
+              xcrun simctl terminate "$UDID" lv.boosort.app || true; rm -rf /tmp/boosort-perf
+              xcrun simctl launch "$UDID" lv.boosort.app -preview -shot home -review /tmp/boosort-perf; sleep 12
+              { echo "== start $i"; head -3 /tmp/boosort-perf/events.log; } >> out/performance-raw.txt
+            done
+            cat out/performance-raw.txt
+          fi
+      - name: Crash reports
+        if: always()
+        run: |
+          mkdir -p "out/crashes-${{ matrix.id }}"
+          find ~/Library/Logs/DiagnosticReports -iname "*BooSort*" -exec cp {} "out/crashes-${{ matrix.id }}/" \; || true
+          ls "out/crashes-${{ matrix.id }}" | head; echo "checked ~/Library/Logs/DiagnosticReports" > "out/crashes-${{ matrix.id }}/checked.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.id }}", path: out/, retention-days: 10 }

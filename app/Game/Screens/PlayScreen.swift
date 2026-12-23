@@ -293,6 +293,11 @@ struct BooPlayRun: View {
                 .ignoresSafeArea()
         }
         .onAppear(perform: begin)
+        #if DEBUG
+        .onChange(of: overlay) { _, panel in
+            BooReview.event("panel \(String(describing: panel).prefix(60))")
+        }
+        #endif
         .onChange(of: session.report) { _, report in
             if let report = report {
                 Task { await handle(report) }
@@ -501,7 +506,7 @@ struct BooPlayRun: View {
         services.analytics.log(.levelStarted(mode: session.mode.rawValue, level: session.level))
         startGuard()
 
-        if let shot = BooShot.current, openShot(shot, level: loaded) {
+        if let shot = BooShot.current, openShot(BooShot.panel ?? shot, level: loaded) {
             // Used once, so Next or Try again behave normally afterwards.
             BooShot.current = nil
             return

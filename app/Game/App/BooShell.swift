@@ -55,6 +55,16 @@ enum BooShot {
         return name.isEmpty ? nil : name
     }
 
+    /// The number or word after a launch argument.
+    static func value(after argument: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: argument), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    /// `-shot level-24 -panel win`: that panel over that level (win, fail, pause, new-twist, endless-over).
+    static let panel: String? = value(after: "-panel")
+
     /// Where a shot starts.
     static func route(for shot: String?) -> BooRoute {
         guard let shot = shot else { return .splash }
@@ -71,8 +81,9 @@ enum BooShot {
         case "endless": return .endless
         case "endless-play", "endless-over": return .play(BooPlayRequest(mode: .endless, level: 8))
         case "house": return .house
-        case "families", "family-card": return .families
-        case "shop", "pass": return .shop
+        case "families", "family-card", "family-unknown": return .families
+        case "shop", "pass", "need-coins": return .shop
+        case "need-jars", "need-undo": return .play(BooPlayRequest(mode: .journey, level: 12))
         case "settings": return .settings
         default: return .home
         }
@@ -87,6 +98,10 @@ enum BooShot {
         case "family-card": return .familyCard(7)
         case "pass": return .pass(from: "shop")
         case "need-more": return .needMore("hints")
+        case "need-jars": return .needMore("jars")
+        case "need-undo": return .needMore("undo")
+        case "need-coins": return .needMore("coins")
+        case "family-unknown": return .familyCard(11)
         default: return nil
         }
     }
@@ -102,12 +117,12 @@ enum BooShot {
         case "play-late": finished = 229
         case "new-twist": finished = 10
         case "play", "pause", "win", "fail", "need-more": finished = 30
-        default: finished = level(in: shot).map { $0 - 1 } ?? 83
+        default: finished = value(after: "-finished").flatMap { Int($0) } ?? level(in: shot).map { $0 - 1 } ?? 83
         }
         let now = Date()
         services.save.update { data in
             data.highestLevelFinished = finished
-            data.coins = 1240
+            data.coins = value(after: "-coins").flatMap { Int($0) } ?? 1240
             var stars: [Int: Int] = [:]
             if finished > 0 {
                 for n in 1...finished {
@@ -117,6 +132,7 @@ enum BooShot {
             data.stars = stars
             data.dailyStreak = 3
             data.dailyDoneKeys = [DayClock.yesterdayKey(before: now)]
+            if has("-dailySolved") { data.dailyDoneKeys.append(DayClock.key(for: now)) }
             data.bestScores["endless"] = 1240
             data.tutorialDone = true
         }
@@ -128,7 +144,7 @@ enum BooShot {
         progress.freed = freed
         progress.familyGifts = ["ember": 1, "pip": 1, "merlo": 1, "fizz": 1, "moss": 1, "dot": 1, "rex": 1]
         progress.houseItems = ["bed", "lamp", "pumpkins", "books", "chair", "cake"]
-        progress.seenTwists = shot == "new-twist" ? [] : ["sleep", "lock", "lid", "shy", "tall", "only"]
+        progress.seenTwists = shot == "new-twist" || panel == "new-twist" ? [] : ["sleep", "lock", "lid", "shy", "tall", "only"]
         services.save.setValue(progress, key: BooProgress.key)
     }
 }
@@ -163,6 +179,10 @@ struct BooShell: View {
         .environmentObject(services.consent)
         .environmentObject(services.save)
         .onAppear(perform: setUp)
+        #if DEBUG
+        .onChange(of: nav.route) { _, route in BooReview.event("route \(route)") }
+        .onChange(of: nav.sheet) { _, sheet in BooReview.event("sheet \(sheet?.id ?? "none")") }
+        #endif
         .task {
             await services.start()
         }
@@ -252,6 +272,9 @@ struct BooShell: View {
     private func setUp() {
         guard !didSetUp else { return }
         didSetUp = true
+        #if DEBUG
+        BooReview.start()
+        #endif
         BooShot.fillPreviewSave(services)
         if let sheet = BooShot.sheet(for: BooShot.current) {
             nav.show(sheet)

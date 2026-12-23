@@ -1,0 +1,17 @@
+03-tutorial-2|-shot level-2|10
+05-home|-shot home|10
+06-map|-shot map|10
+08-play-late|-shot level-290|12
+10-pause|-shot level-56 -panel pause|10
+11-how-to-play|-shot how-to-play|10
+12-win|-shot level-24 -panel win|10
+13-fail|-shot level-30 -panel fail|10
+17-endless-play|-shot endless-play|12
+19-house-room|-shot house|10
+20-families|-shot families|10
+23-shop|-shot shop|12
+24-pass|-shot pass|12
+25-settings|-shot settings|10
+level-001|-shot level-1|8
+level-140|-shot level-140|8
+level-300|-shot level-300|10
