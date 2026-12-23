@@ -1,1 +1,1 @@
-list testR02_AdPauseAfterKill testR02_LessMotion testR02_ShopAndEvents
+starts

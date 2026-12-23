@@ -98,14 +98,14 @@ starts)
       xcrun simctl launch "$UDID" $BUNDLE -preview -shot map -finished $n >/dev/null; sleep 4
       xcrun simctl io "$UDID" screenshot --type=jpeg "out/starts/$L/map-$n-$i.jpg" >/dev/null 2>&1
     done; done
-    for i in 01 02 03; do
+    for i in 01; do
       xcrun simctl terminate "$UDID" $BUNDLE 2>/dev/null; xcrun simctl uninstall "$UDID" $BUNDLE; xcrun simctl install "$UDID" "$APP"
       xcrun simctl launch "$UDID" $BUNDLE >/dev/null; sleep 6
       xcrun simctl io "$UDID" screenshot --type=jpeg "out/starts/$L/first-$i.jpg" >/dev/null 2>&1
     done
   done
   printf '06-map|-shot map|7\nstate-map-new-player|-shot map -finished 0|7\n23-shop|-shot shop|7\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375; rm -f out/l.txt
-  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testR02_MenusFilm; play testExtra_ReplayLevel2 ;;
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testR02_MenusFilm; play testExtra_ReplayLevel2; play testR02_LessMotion ;;
 extra)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)
