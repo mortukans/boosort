@@ -226,11 +226,11 @@ final class ReviewVideos: XCTestCase {
             keep("shop-scroll-\(step)")
         }
         mark("Shop scrolled to the end")
-        press("Restore purchases"); pause(3); keep("shop-restore"); mark("Restore purchases")
         press("Settings"); pause(2); mark("Settings")
         for row in ["Shape helper", "Less motion", "Sound", "Music", "Vibration"] {
             press(row, orContains: row); pause(1.2); mark("Settings: \(row)")
         }
+        keep("settings-switches-changed")
         press("How to play", orContains: "How to play"); pause(2); mark("How to play"); press("Got it"); pause(1)
         press("Back"); pause(2)
         press("Home"); pause(2)
@@ -242,6 +242,13 @@ final class ReviewVideos: XCTestCase {
             press("Resume"); pause(1.5); press("Restart"); pause(2); mark("Restart from the header")
             press("Paused"); pause(1.5); press("Home"); pause(2); mark("Home from Pause")
         }
+        press("Shop"); pause(2)
+        for _ in 0..<4 {
+            _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 640), to: CGPoint(x: 195, y: 260), seconds: 0.5); pause(0.8)
+        }
+        // On a simulator without an Apple account iOS asks to sign in here. Cancel, like a player would.
+        press("Restore purchases"); mark("Restore purchases"); pause(5); keep("shop-restore")
+        tap(CGPoint(x: 121, y: 507)); pause(3); keep("shop-restore-canceled"); mark("sign-in question of iOS canceled")
         stopRecording()
     }
 
@@ -453,7 +460,7 @@ final class ReviewVideos: XCTestCase {
     func place(of label: String, orContains part: String? = nil) -> CGPoint? {
         var element = app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last
             ?? app.buttons[label].firstMatch
-        if !element.waitForExistence(timeout: 6), let part = part {
+        if !element.waitForExistence(timeout: 2), let part = part {
             element = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
         }
         guard element.exists else { return nil }
