@@ -1,5 +1,5 @@
 name: Review capture
-# One app build, used by every job.
+# Top-up captures with the app build of run 51313696052 (commit 940422c).
 # Pictures, recordings and logs for the independent review. Runs only on the branch review-*.
 on:
   push:
@@ -11,49 +11,18 @@ concurrency:
   group: review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build
-        working-directory: app
-        run: |
-          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"
-          brew install xcodegen && xcodegen generate
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          { xcodebuild -version; git rev-parse HEAD; } > "$GITHUB_WORKSPACE/out/build.txt"
-          xcodebuild clean build-for-testing -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO >> "$GITHUB_WORKSPACE/out/build.txt" 2>&1 || true
-          grep -E "error:|[*][*] TEST BUILD" "$GITHUB_WORKSPACE/out/build.txt" | sort -u | head -60
-          cp "$RUNNER_TEMP"/dd/SourcePackages/workspace-state.json "$GITHUB_WORKSPACE/out/packages.json" || true
-          grep -qF "** TEST BUILD SUCCEEDED **" "$GITHUB_WORKSPACE/out/build.txt"
-          tar czf "$GITHUB_WORKSPACE/products.tgz" -C "$RUNNER_TEMP/dd/Build/Products" .
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: out-build, path: out/, retention-days: 10 }
-      - uses: actions/upload-artifact@v4
-        with: { name: products, path: products.tgz, retention-days: 3, compression-level: 0 }
   capture:
-    needs: build
     runs-on: macos-15-intel
     timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { id: first-start-and-ads, device: iPhone 16e, tests: "test01_FirstStart test02_AdsLevels4To20" }
-          - { id: rules-fail-modes, device: iPhone 16e, tests: "test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes" }
-          - { id: menus-stress-shop, device: iPhone 16e, tests: "test08_Stress test09_ShopWithPrices test07_AllMenus" }
-          - { id: bugs, device: iPhone 16e, tests: "testBug01_LeaveDuringCelebration testBug02_RestartDuringCelebration testBug03_TutorialJam testBug04_EndlessBestLost testBug05_StuckBoardWithoutPanel testBug06_EndlessUndosRefill testBug07_ExtraJarLost testBug08_NoWayOutOffer testBug09_MapPosition testBug10_RoomLightsWithoutEffect testBug11_BackAfterLevel300 testBug12_GiftDoubleSilent" }
-          - { id: shots-390-perf, device: iPhone 16e, shots: "screens-390.txt:390", perf: "1" }
-          - { id: shots-375-440, device: iPhone SE (3rd generation), shots: "screens-other.txt:375", second: "iPhone 17 Pro Max" }
-          - { id: tests, device: iPhone 16e, full: "1" }
+          - { id: stress, device: iPhone 16e, tests: "test08_Stress test09_ShopWithPrices" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: products }
+        with: { name: products, run-id: 51313696052, github-token: "${{ github.token }}" }
       - name: Capture
         run: |
           X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"
