@@ -1,0 +1,86 @@
+#!/bin/bash
+# Review capture R01 on the owner's Mac mini. The part to run is the first word of .github/mac-part.txt:
+# smoke | screens | record | bugs | tests. Uses only simulators made here (by ID) and deletes them at the end.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+PART=$(awk 'NR==1{print $1}' .github/mac-part.txt); S=app/Scripts/review; BUNDLE=lv.boosort.app; F=/tmp/boosort-review
+rm -rf out; ln -s "$RESULTS_DIR" out
+rm -rf $F /tmp/boosort-perf /tmp/boosort-shots
+stamp() { echo "===== $(date -u '+%H:%M:%S') $*" | tee -a out/timeline.txt; }
+CREATED=(); PIDS=()
+cleanup() {
+  for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done
+  for id in "${CREATED[@]:-}"; do [ -n "$id" ] && { xcrun simctl shutdown "$id"; xcrun simctl delete "$id"; } >/dev/null 2>&1; done
+  rm -rf $F /tmp/boosort-perf /tmp/boosort-shots out
+}
+trap cleanup EXIT
+RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and x.get('platform')=='iOS']; r.sort(key=lambda x:[int(p) for p in x['version'].split('.')]); print(r[-1]['identifier'])")
+newsim() { # out name, device types... ; sets UDID
+  local label=$1; shift; UDID=""
+  for t in "$@"; do UDID=$(xcrun simctl create "BooSort-$label-$$" "com.apple.CoreSimulator.SimDeviceType.$t" "$RT" 2>/dev/null) && { echo "$label: $t, $RT" >> out/devices.txt; break; }; done
+  [ -n "$UDID" ] || { echo "no simulator for $label"; exit 1; }
+  export UDID; CREATED+=("$UDID")
+  xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
+  xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 >/dev/null 2>&1
+  xcrun simctl install "$UDID" "$APP"
+}
+play() { # one ReviewVideos test
+  stamp "$1"
+  xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$UDID" \
+    -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" -parallel-testing-enabled NO \
+    CODE_SIGNING_ALLOWED=NO "-only-testing:BooSortUITests/ReviewVideos/$1" 2>&1 | tee "out/run-$1.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || FAILED="$FAILED $1"
+}
+startrecorder() {
+  xcrun simctl terminate "$UDID" $BUNDLE >/dev/null 2>&1; xcrun simctl uninstall "$UDID" $BUNDLE; xcrun simctl install "$UDID" "$APP"
+  bash $S/recorder.sh & PIDS+=($!)
+  xcrun simctl spawn "$UDID" log stream --level info --style compact --predicate 'process == "BooSort"' > out/console-full.txt 2>&1 & PIDS+=($!)
+}
+FAILED=""
+stamp "part $PART"
+{ echo "part $PART"; git rev-parse HEAD; echo "app tree $(git rev-parse HEAD:app)"; xcodebuild -version; echo "$RT"; sw_vers; sysctl -n machdep.cpu.brand_string; } | tee out/BUILD-INFO.txt
+(cd app && xcodegen generate) || exit 1
+xcodebuild clean build-for-testing -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$SIMULATOR_ID" \
+  -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" CODE_SIGNING_ALLOWED=NO 2>&1 | tee out/build.txt
+grep -qF "** TEST BUILD SUCCEEDED **" out/build.txt || exit 1
+cp app/BooSort.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved out/ 2>/dev/null
+APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/BooSort.app"
+stamp "built"
+case "$PART" in
+smoke)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14
+  printf '05-home|-shot home|8\n' > /tmp/boosort-smoke-$$.txt
+  bash $S/shots.sh /tmp/boosort-smoke-$$.txt out/screens/390; rm -f /tmp/boosort-smoke-$$.txt
+  startrecorder; play test08_Stress ;;
+screens)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14
+  bash $S/shots.sh $S/screens-390.txt out/screens/390 | tee out/shots-390.log
+  xcrun simctl ui "$UDID" content_size accessibility-extra-large
+  printf '%s\n' 'large-text-how-to-play|-shot how-to-play|8' 'large-text-settings|-shot settings|8' 'large-text-play|-shot level-56|8' 'large-text-win|-shot level-24 -panel win|8' > out/large.txt
+  bash $S/shots.sh out/large.txt out/screens/large-text; rm -f out/large.txt
+  xcrun simctl ui "$UDID" content_size large
+  xcrun simctl terminate "$UDID" $BUNDLE; xcrun simctl launch "$UDID" $BUNDLE -preview -shot level-12 -autoplay; sleep 3
+  mkdir -p out/screens/burst; for i in $(seq -w 1 45); do xcrun simctl io "$UDID" screenshot "out/screens/burst/$i.png" >/dev/null 2>&1; done
+  newsim 375 iPhone-SE-3rd-generation
+  bash $S/shots.sh $S/screens-other.txt out/screens/375 | tee out/shots-375.log
+  newsim 440 iPhone-17-Pro-Max iPhone-16-Pro-Max
+  bash $S/shots.sh $S/screens-other.txt out/screens/440 | tee out/shots-440.log ;;
+record)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
+  for t in test01_FirstStart test02_AdsLevels4To20 test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes test08_Stress test07_AllMenus; do play $t; done ;;
+bugs)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
+  for t in $(grep -oE "func testBug[A-Za-z0-9_]+" app/UITests/ReviewBugs.swift | awk '{print $2}'); do play $t; done ;;
+tests)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14
+  xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$UDID" \
+    -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
+    -skip-testing:BooSortUITests/ReviewVideos 2>&1 | tee out/tests.txt
+  [ "${PIPESTATUS[0]}" = 0 ] || FAILED="tests" ;;
+esac
+[ -d $F ] && cp -R $F out/review
+[ -f out/console-full.txt ] && gzip -9 out/console-full.txt
+mkdir -p out/crashes; find ~/Library/Logs/DiagnosticReports -iname "*BooSort*" -newer out/BUILD-INFO.txt -exec cp {} out/crashes/ \; 2>/dev/null
+ls out/crashes | grep -q . || echo "No BooSort crash report during part $PART." > out/crashes/NONE.txt
+stamp "end, failed: ${FAILED:-none}"
+[ -z "$FAILED" ]
