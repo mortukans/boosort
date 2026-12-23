@@ -3,87 +3,28 @@ import SpriteKit
 import SwiftUI
 import UIKit
 
-/// A board the player left in the middle: jars, moves, undo stack, undo count. A killed app comes back to it.
-struct BooBoardSave: Codable, Equatable {
-    /// The one slot of the first builds. Only read any more.
-    static let key = "boosort.board"
-    static let historyLimit = 60
-
-    /// Journey: the level. Daily: the day number. All Night Long: the board number.
-    var level: Int
-    /// No jars: the next board of an All Night Long run, not dealt yet.
-    var state: BooState
-    var history: [BooState]
-    var undosLeft: Int
-    var usedExtraJar: Bool
-    /// Finished jar -> family, for the lanterns.
-    var lanterns: [Int: Int]
-    // Everything below came with R01. Optional, so older saves still load.
-    var revivesUsed: Int?
-    var savedAt: Date?
-    // All Night Long only.
-    var seed: UInt32?
-    var wax: Int?
-    var score: Int?
-    var families: Int?
-    /// Per move: wax, score, families. Same order as `history`.
-    var steps: [[Int]]?
-    var bestBefore: Int?
-}
-
-/// Half-played boards: the last three journey levels, tonight's Haunt and one All Night Long run (R01 B-012, B-013).
-@MainActor
-enum BooBoardStore {
-    private static let journeyPrefix = "boosort.board.j"
-    private static let journeyLimit = 3
-
-    private static func key(_ mode: GameMode, level: Int) -> String {
+/// How the game asks for a half-played board: by mode and level number.
+extension BooBoardStore {
+    private static func slot(_ mode: GameMode, level: Int) -> Slot {
         switch mode {
-        case .journey: return "\(journeyPrefix)\(level)"
-        case .daily: return "boosort.board.daily"
-        case .endless: return "boosort.board.endless"
+        case .journey: return .journey(level)
+        case .daily: return .daily(level)
+        case .endless: return .endless
         }
     }
 
     static func load(_ mode: GameMode, level: Int, services: GameServices) -> BooBoardSave? {
-        if let found = services.save.value(BooBoardSave.self, key: key(mode, level: level)) {
-            // Last night's board does not come back tonight.
-            return mode == .daily && found.level != level ? nil : found
-        }
-        guard mode == .journey, let old = BooProgress.openBoard(level: level, services) else { return nil }
-        if let extra = services.save.value(BooBoardSave.self, key: BooBoardSave.key),
-           extra.level == level, extra.state == old.state {
-            return extra
-        }
-        return BooBoardSave(level: level, state: old.state, history: [], undosLeft: BooRules.freeUndos,
-                            usedExtraJar: false, lanterns: [:])
+        return load(slot(mode, level: level), from: services.save, freeUndos: BooRules.freeUndos)
     }
 
     static func save(_ board: BooBoardSave, mode: GameMode, services: GameServices) {
-        let slot = key(mode, level: board.level)
-        let isNew = services.save.data.blobs[slot] == nil
-        services.save.setValue(board, key: slot)
-        if mode == .journey, isNew { dropOldest(services) }
+        store(board, slot: slot(mode, level: board.level), in: services.save)
     }
 
     static func clear(_ mode: GameMode, level: Int, services: GameServices) {
-        let slot = key(mode, level: level)
-        services.save.update { $0.blobs[slot] = nil }
+        remove(slot(mode, level: level), from: services.save)
         if mode == .journey, BooProgress.openBoard(level: level, services) != nil {
             BooProgress.clearOpenBoard(services)
-        }
-    }
-
-    private static func dropOldest(_ services: GameServices) {
-        let slots: [String] = services.save.data.blobs.keys.filter { $0.hasPrefix(journeyPrefix) }
-        guard slots.count > journeyLimit else { return }
-        let dated: [(slot: String, date: Date)] = slots.map { slot in
-            let board = services.save.value(BooBoardSave.self, key: slot)
-            return (slot: slot, date: board?.savedAt ?? Date.distantPast)
-        }
-        let old = dated.sorted { $0.date < $1.date }.prefix(slots.count - journeyLimit)
-        services.save.update { data in
-            for item in old { data.blobs[item.slot] = nil }
         }
     }
 }

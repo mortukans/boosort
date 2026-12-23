@@ -134,6 +134,7 @@ targets:
       - path: GameKitLite/Sources/Core      # pure logic, compiled straight into the tests: no app needed
       - path: GameKitLite/Tests
       - path: Game/Rules
+      - path: Game/Board/BooBoardStore.swift
       - path: GameTests
       - path: Resources/levels.json
         buildPhase: resources
