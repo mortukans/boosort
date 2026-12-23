@@ -90,6 +90,33 @@ private struct MapEntry: Identifiable {
         }
         return out
     }()
+
+    var height: CGFloat {
+        if level == 0 { return MapMetrics.chapterRow }
+        return MapMetrics.row + (level % 50 == 1 ? MapMetrics.chapterGap : 0)
+    }
+
+    /// Distance of every row from the top of the list.
+    private static let tops: [CGFloat] = {
+        var y: CGFloat = 0
+        return all.map { entry in
+            defer { y += entry.height }
+            return y
+        }
+    }()
+
+    static func index(of level: Int) -> Int {
+        return all.firstIndex { $0.level == level } ?? 0
+    }
+
+    static func index(at y: CGFloat) -> Int {
+        return max(0, (tops.firstIndex { $0 > y } ?? all.count) - 1)
+    }
+}
+
+private struct MapOffset: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private enum MapMetrics {
@@ -113,25 +140,48 @@ private struct MapScroll: View {
     let freed: [String: Int]
     let onTap: (Int) -> Void
     let onChapter: (Int) -> Void
-    /// The row of the current level was really drawn.
-    @State private var isShown = false
+    /// The rows that are really drawn: what is on the screen and some more above and below.
+    @State private var drawn: Range<Int>
     @State private var isSettled = false
 
+    init(width: CGFloat, current: Int, stars: [Int: Int], freed: [String: Int],
+         onTap: @escaping (Int) -> Void, onChapter: @escaping (Int) -> Void) {
+        self.width = width
+        self.current = current
+        self.stars = stars
+        self.freed = freed
+        self.onTap = onTap
+        self.onChapter = onChapter
+        _drawn = State(initialValue: MapScroll.around(MapEntry.index(of: min(300, current))))
+    }
+
+    /// Not a lazy list. That one guesses the height of rows it has not drawn yet, so a jump could end at level 1
+    /// instead of the current level (R01 B-018, and again in R02 at level 300). Here every row has its real height from
+    /// the start and far rows are only empty space, so the jump is exact.
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(MapEntry.all) { entry in
-                        row(entry)
-                            .id(entry.id)
-                            .onAppear { appeared(entry) }
-                            .onDisappear { if entry.level == min(300, current) { isShown = false } }
+                VStack(spacing: 0) {
+                    ForEach(MapEntry.all.indices, id: \.self) { index in
+                        let entry = MapEntry.all[index]
+                        ZStack {
+                            Color.clear
+                            if drawn.contains(index) { row(entry) }
+                        }
+                        .frame(height: entry.height)
+                        .zIndex(entry.level == current ? 1 : 0)
+                        .id(entry.id)
                     }
                     MapFooter(width: width)
                 }
                 .frame(width: width)
+                .background(GeometryReader { geometry in
+                    Color.clear.preference(key: MapOffset.self, value: -geometry.frame(in: .named("map")).minY)
+                })
                 .frame(maxWidth: .infinity)
             }
+            .coordinateSpace(name: "map")
+            .onPreferenceChange(MapOffset.self) { offset in moved(to: offset) }
             .onAppear {
                 guard !isSettled else { return }
                 show(min(300, current), proxy)
@@ -140,24 +190,30 @@ private struct MapScroll: View {
         }
     }
 
-    /// The first jump of a lazy list uses guessed row heights, and on a slow start the list may not be there yet.
-    /// So it is repeated until the row of the level stays on the screen for four jumps in a row (R01 B-018). Two were not
-    /// enough: at level 300 the row is there before the first jump, and that jump could end at level 1 (R02).
+    private static func around(_ index: Int) -> Range<Int> {
+        return max(0, index - 12)..<min(MapEntry.all.count, index + 13)
+    }
+
+    /// At once, and once more when the screen has its final size.
     private func show(_ level: Int, _ proxy: ScrollViewProxy) {
+        drawn = MapScroll.around(MapEntry.index(of: level))
         Task { @MainActor in
-            var calm = 0
-            for _ in 0..<30 where calm < 4 {
+            for _ in 0..<3 {
                 proxy.scrollTo(level, anchor: UnitPoint(x: 0.5, y: 0.56))
                 try? await Task.sleep(nanoseconds: 60_000_000)
-                calm = isShown ? calm + 1 : 0
             }
             isSettled = true
         }
     }
 
-    private func appeared(_ entry: MapEntry) {
-        if entry.level == min(300, current) { isShown = true }
-        if isSettled, entry.level > 0 { onChapter(entry.chapter) }
+    private func moved(to offset: CGFloat) {
+        guard isSettled else { return }
+        // A little below the middle of the screen, where the current level sits when the map opens.
+        let index = MapEntry.index(at: offset + 380)
+        if !drawn.contains(index - 8) && index >= 8 || !drawn.contains(index + 8) && index + 8 < MapEntry.all.count {
+            drawn = MapScroll.around(index)
+        }
+        onChapter(MapEntry.all[index].chapter)
     }
 
     @ViewBuilder
