@@ -19,9 +19,11 @@ struct BooSplashScreen: View {
                 ShellBackground(image: "bg_sky")
                 VStack(spacing: 0) {
                     Spacer().frame(height: geometry.size.height * 0.05)
-                    logo(width: min(geometry.size.width * 0.78, 340))
-                    ghosts(size: CGSize(width: geometry.size.width, height: max(200, geometry.size.height * 0.52)))
-                        .frame(maxHeight: .infinity)
+                    logo(width: min(geometry.size.width * 0.78, 340, geometry.size.height * 0.42))
+                    // The ghosts take what is left, so the text below them is always on the screen (R01 B-027).
+                    GeometryReader { area in
+                        ghosts(size: area.size)
+                    }
                     Text(L("splash.tap"))
                         .font(theme.font(.display, size: 21))
                         .foregroundStyle(ShellArt.text)

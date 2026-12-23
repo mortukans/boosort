@@ -65,6 +65,7 @@ struct MoneyButtonStyle: ButtonStyle {
     var kind: MoneyButtonKind = .primary
     var height: CGFloat = 52
     var fontSize: CGFloat = 19
+    var side: CGFloat = 16
 
     func makeBody(configuration: Configuration) -> some View {
         let isDown = configuration.isPressed
@@ -79,7 +80,7 @@ struct MoneyButtonStyle: ButtonStyle {
             .foregroundStyle(text)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, side)
             .frame(minHeight: height)
             .background(
                 shape
@@ -167,6 +168,8 @@ struct MoneyCoinPill: View {
             HStack(spacing: 6) {
                 Image("icon_coin").resizable().scaledToFit().frame(width: 34, height: 34)
                 Text(verbatim: String(economy.coins))
+                    .contentTransition(.numericText(value: Double(economy.coins)))
+                    .animation(.easeOut(duration: 0.7), value: economy.coins)
                     .font(theme.font(.display, size: 19))
                     .foregroundStyle(theme.color(.text))
                     .monospacedDigit()
@@ -345,6 +348,7 @@ final class MoneyToastModel: ObservableObject {
     func show(_ message: String) {
         guard !message.isEmpty else { return }
         text = message
+        UIAccessibility.post(notification: .announcement, argument: message)
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_000_000_000)

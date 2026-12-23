@@ -12,8 +12,11 @@ import Foundation
 /// (name ID 6) on 22 December 2026:
 ///
 ///     dynapuff-700.ttf  -> "DynaPuff-Bold"    display: titles, buttons, numbers
-///     baloo-2-500.ttf   -> "Baloo2-Medium"    body text
-///     baloo-2-700.ttf   -> "Baloo2-Bold"      bold body text
+///     baloo-2-500.ttf   -> "BooText-Medium"   body text
+///     baloo-2-700.ttf   -> "BooText-Bold"     bold body text
+///
+/// R01 B-044: "Boo Text" is Baloo 2 with a line height of 1.25 instead of 1.6, as the design uses. Nothing else is
+/// changed. The font license wants another name for a changed version.
 ///
 /// `Theme.load()` calls `registerAtLaunch()`, and GameServices.init calls `Theme.load()`, so the fonts are
 /// in place before the first screen draws. SpriteKit labels: `FontRegistry.display` / `.body` / `.bodyBold`.
@@ -21,15 +24,15 @@ enum FontRegistry {
     /// PostScript name of DynaPuff 700 (display font).
     static let display = "DynaPuff-Bold"
     /// PostScript name of Baloo 2 500 (body font).
-    static let body = "Baloo2-Medium"
+    static var body: String { return postScriptName(file: "baloo-2-500") ?? "BooText-Medium" }
     /// PostScript name of Baloo 2 700 (bold body font).
-    static let bodyBold = "Baloo2-Bold"
+    static var bodyBold: String { return postScriptName(file: "baloo-2-700") ?? "BooText-Bold" }
 
     /// File name (without .ttf) to PostScript name, as read from the files. Used when a file cannot be read at run time.
     static let knownNames: [String: String] = [
         "dynapuff-700": display,
-        "baloo-2-500": body,
-        "baloo-2-700": bodyBold
+        "baloo-2-500": "BooText-Medium",
+        "baloo-2-700": "BooText-Bold"
     ]
 
     private static let names: [String: String] = registerAll()

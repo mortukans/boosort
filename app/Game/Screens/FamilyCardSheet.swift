@@ -72,6 +72,7 @@ private struct BooFamilyCardContent: View {
                         if coins > 0 {
                             services.audio.play(.coin)
                             services.haptics.success()
+                            nav.say(L("toast.coins", n: coins))
                         }
                     }
                     .padding(.horizontal, 30)

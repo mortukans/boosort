@@ -96,8 +96,8 @@ final class AdPacerTests: XCTestCase {
         }
         XCTAssertEqual(open(nil, day: 9), .skip(.appLaunch))
         XCTAssertEqual(open(14_400, day: 1), .skip(.tooEarlyInLife))
-        XCTAssertEqual(open(14_399, day: 2), .skip(.notAwayLongEnough))
-        XCTAssertEqual(open(14_400, day: 2), .show)
+        XCTAssertEqual(open(7_199, day: 2), .skip(.notAwayLongEnough))
+        XCTAssertEqual(open(7_200, day: 2), .show)
     }
 
     func testPassAndRemoveAdsStopForcedAdsOnly() {

@@ -166,8 +166,21 @@ struct BooShell: View {
             ShellArt.night.ignoresSafeArea()
             screen
                 .transition(.opacity)
+                .accessibilityHidden(nav.sheet != nil)
             sheetLayer
+            if let text = nav.note {
+                ShellToast(text: text)
+                    .zIndex(20)
+            }
         }
+        // iPhone SE: no safe area at the top once the status bar is hidden. The design asks for 20 points (R01 B-042).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: BooPhone.topGap)
+        }
+        // Text follows the iOS size up to one step (SCREENS.md). More made panels taller than the screen (R01 B-007).
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .modifier(BooCalmSwitch(save: services.save))
+        .animation(.easeInOut(duration: 0.2), value: nav.note)
         .animation(.easeInOut(duration: 0.22), value: nav.route)
         .animation(.spring(response: 0.38, dampingFraction: 0.72), value: nav.sheet)
         .environment(\.theme, services.theme)
@@ -183,6 +196,10 @@ struct BooShell: View {
         .onChange(of: nav.route) { _, route in BooReview.event("route \(route)") }
         .onChange(of: nav.sheet) { _, sheet in BooReview.event("sheet \(sheet?.id ?? "none")") }
         #endif
+        .onChange(of: nav.sheet) { _, sheet in
+            // Every panel springs in with its sound. The pass is a screen, not a panel (R01 B-060).
+            if let sheet = sheet, !isFullScreen(sheet) { services.feel(.panel) }
+        }
         .task {
             await services.start()
         }
@@ -238,6 +255,7 @@ struct BooShell: View {
                         .onTapGesture { }
                 }
                 sheetView(sheet)
+                    .accessibilityAddTraits(.isModal)
                     .transition(.scale(scale: 0.86).combined(with: .opacity))
             }
             .id(sheet.id)
@@ -276,8 +294,46 @@ struct BooShell: View {
         BooReview.start()
         #endif
         BooShot.fillPreviewSave(services)
+        services.notifications.title = L("reminder.push.title")
+        services.notifications.body = L("reminder.push.body")
         if let sheet = BooShot.sheet(for: BooShot.current) {
             nav.show(sheet)
         }
+    }
+}
+
+// MARK: - Calm mode and phone size
+
+private struct BooCalmKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// "Less motion" in the game's Settings, or Reduce Motion in iOS (R01 B-033).
+    var booIsCalm: Bool {
+        get { self[BooCalmKey.self] }
+        set { self[BooCalmKey.self] = newValue }
+    }
+}
+
+private struct BooCalmSwitch: ViewModifier {
+    @ObservedObject var save: SaveStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.environment(\.booIsCalm, reduceMotion || BooPerks.progress(save).lessMotion)
+    }
+}
+
+@MainActor
+enum BooPhone {
+    /// iPhone SE and other phones without a notch.
+    static var isShort: Bool { return UIScreen.main.bounds.height < 700 }
+
+    /// What is missing to the design's 20 points at the top.
+    static var topGap: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let top: CGFloat = scenes.flatMap { $0.windows }.map { $0.safeAreaInsets.top }.max() ?? 0
+        return isShort && top < 20 ? 14 : 0
     }
 }

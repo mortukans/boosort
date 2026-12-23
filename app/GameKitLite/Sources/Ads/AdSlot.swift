@@ -14,6 +14,7 @@ final class AdSlot<Ad> {
     private var isEnabled = true
     private var failures = 0
     private var retryTask: Task<Void, Never>?
+    private var expiryTask: Task<Void, Never>?
 
     init(
         lifetime: TimeInterval,
@@ -40,6 +41,8 @@ final class AdSlot<Ad> {
         } else {
             retryTask?.cancel()
             retryTask = nil
+            expiryTask?.cancel()
+            expiryTask = nil
             ad = nil
             loadedAt = nil
             onChange()
@@ -74,6 +77,8 @@ final class AdSlot<Ad> {
         }
         ad = nil
         loadedAt = nil
+        expiryTask?.cancel()
+        expiryTask = nil
         onChange()
         return current
     }
@@ -84,7 +89,34 @@ final class AdSlot<Ad> {
         guard isEnabled else { return }
         ad = loaded
         loadedAt = Date()
+        scheduleRefresh()
         onChange()
+    }
+
+    /// R01-01: an ad gets old while the player plays on. Swap it for a new one just before that.
+    /// The sleep stands still while the app is in the background, so `refreshExpired` must also run on return.
+    private func scheduleRefresh() {
+        expiryTask?.cancel()
+        let seconds = max(30, lifetime - 60)
+        expiryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            if Task.isCancelled { return }
+            self?.dropAndReload()
+        }
+    }
+
+    /// Call when the app becomes active, after the app open ad had its chance.
+    func refreshExpired() {
+        guard isEnabled, !isLoading, !isReady else { return }
+        dropAndReload()
+    }
+
+    private func dropAndReload() {
+        guard isEnabled, !isLoading else { return }
+        ad = nil
+        loadedAt = nil
+        onChange()
+        loadIfNeeded()
     }
 
     private func didFail(_ error: Error) {

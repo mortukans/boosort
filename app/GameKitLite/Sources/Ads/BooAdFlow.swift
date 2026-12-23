@@ -4,14 +4,15 @@ import Foundation
 struct BooAdBreak: Equatable {
     /// An interstitial was really on screen.
     var adWasShown: Bool
-    /// Open `BooSheet.pass(from: "auto")` now, OVER the win panel (show the panel first, then the sheet), so closing
-    /// the pass leads back to the panel with all its buttons. True at most once in the life of the install.
+    /// Open `BooSheet.pass(from: "auto")` OVER the win panel, after the player has seen the result, so closing the
+    /// pass leads back to the panel with all its buttons. The pass screen itself notes that it was shown
+    /// (`markPassAutoOpened`); if the player taps Next first, it comes after a later win.
     var opensPass: Bool
 }
 
 /// Boo Sort's ad moments in one place, in the order MONETIZATION.md asks for:
-/// consent and tracking question (once, after level 3) -> interstitial (if the rules allow and one is loaded)
-/// -> the panel. None of these waits for an ad that is not loaded: they return at once. Never a spinner.
+/// interstitial (if the rules allow and one is loaded) -> the panel -> consent and tracking question (once, after
+/// level 3, when the player leaves the panel: R01-06). None of these waits for an ad that is not loaded: they return at once. Never a spinner.
 ///
 /// Play screen, in order:
 ///   level start and every accepted move ..... services.director.notePlay()
@@ -29,9 +30,8 @@ extension GameServices {
 
     /// Journey win: `level` is the level number. Daily Haunt: nil. Call after Economy has saved the win.
     func adBreakAfterWin(level: Int?) async -> BooAdBreak {
-        await askConsentIfDue(currentLevel: level)
         let shown = await director.interstitialAfterWin(level: level)
-        let opensPass = director.takePassAutoOpen(level: level)
+        let opensPass = director.isPassAutoOpenDue(level: level)
         return BooAdBreak(adWasShown: shown, opensPass: opensPass)
     }
 

@@ -9,7 +9,7 @@ struct BooDailyScreen: View {
     init() {}
 
     var body: some View {
-        BooDailyContent(save: services.save, nav: nav, services: services)
+        BooDailyContent(save: services.save, nav: nav, services: services, today: services.today)
     }
 }
 
@@ -18,6 +18,8 @@ private struct BooDailyContent: View {
     @ObservedObject var save: SaveStore
     let nav: BooNav
     let services: GameServices
+    /// Changes at midnight: then tonight's puzzle can be played (R01 B-028).
+    let today: String
     @Environment(\.theme) private var theme
 
     var body: some View {

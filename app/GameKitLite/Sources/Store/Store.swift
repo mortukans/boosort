@@ -38,6 +38,8 @@ final class Store: ObservableObject {
     /// True only if Apple says this account may still have the free trial.
     @Published private(set) var isTrialAvailable = false
     @Published private(set) var isPurchasing = false
+    /// Apple answered, but knows none of the products (not made or not approved yet). Not an internet problem (R01 B-039).
+    @Published private(set) var hasNoProducts = false
 
     /// Pays out coins for a transaction, once. Must return true only when the coins are saved.
     var onCoinPurchase: ((ProductKind, String) -> Bool)?
@@ -98,8 +100,10 @@ final class Store: ObservableObject {
                 }
             }
             products = result
+            hasNoProducts = result.isEmpty
             await refreshTrial()
         } catch {
+            hasNoProducts = false
             // Offline. The paywall shows a "Try again" button while `products` is empty.
         }
     }
@@ -141,10 +145,16 @@ final class Store: ObservableObject {
         return outcome
     }
 
+    /// True after a restore that the player stopped at Apple's sign-in: then say nothing (R01-04).
+    private(set) var wasRestoreCancelled = false
+
     /// For the Restore button. Apple may ask for the password. Returns true if something was found.
     func restore() async -> Bool {
+        wasRestoreCancelled = false
         do {
             try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            wasRestoreCancelled = true
         } catch {
             // The player closed the password window. Still check what this phone knows.
         }

@@ -17,10 +17,31 @@ struct BooSortApp: App {
                 .onAppear {
                     BooProgress.giveStartKit(to: services)
                     BooShot.fillTestSave(services)
+                    #if TESTER_MAX
+                    BooTester.unlockAll(services)
+                    #endif
                 }
         }
     }
 }
+
+#if TESTER_MAX
+/// R01 B-041: TestFlight builds made with `tester_max` (Fastfile). Every level is open, once, with some coins.
+/// The flag must be off for the App Store build.
+@MainActor
+enum BooTester {
+    static func unlockAll(_ services: GameServices) {
+        let key = "boosort.tester"
+        guard services.save.data.blobs[key] == nil else { return }
+        services.save.update { data in
+            data.blobs[key] = Data()
+            data.highestLevelFinished = max(data.highestLevelFinished, 299)
+            data.coins += 5_000
+            data.tutorialDone = true
+        }
+    }
+}
+#endif
 
 extension SoundName {
     /// The game's own events. The common ones (button, coin, win ...) are loaded by the kit.

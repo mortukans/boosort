@@ -25,6 +25,13 @@ final class PlaySession: ObservableObject {
     /// Goes up by one after each revive. The board then gives back a heart, frees a pad, and so on.
     @Published private(set) var revives = 0
 
+    /// Revives and continues used on this board or run, also those from before the app was closed (R01 B-014).
+    @Published private(set) var revivesUsed = 0
+    /// Seconds until the last ghost of the winning move has landed. The celebration waits for it.
+    private(set) var landing: TimeInterval = 0
+    /// The result is booked. The board must not be saved any more.
+    var isClosed = false
+
     var onMove: (() -> Void)?
 
     init(mode: GameMode, level: Int, seed: UInt32) {
@@ -38,8 +45,9 @@ final class PlaySession: ObservableObject {
         onMove?()
     }
 
-    func reportWin(stars: Int, score: Int = 0) {
+    func reportWin(stars: Int, score: Int = 0, landing: TimeInterval = 0) {
         guard report == nil else { return }
+        self.landing = landing
         report = .won(stars: stars, score: score)
     }
 
@@ -51,7 +59,13 @@ final class PlaySession: ObservableObject {
     func revive() {
         guard case .some(.failed) = report else { return }
         report = nil
+        revivesUsed += 1
         revives += 1
+    }
+
+    /// A saved board comes back: remember what it has used. Does not start a revive.
+    func restore(revivesUsed: Int) {
+        self.revivesUsed = revivesUsed
     }
 
     /// Clears a fail without counting a revive (the fail panel's "take one move back").

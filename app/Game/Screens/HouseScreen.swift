@@ -157,14 +157,13 @@ private struct BooHouseContent: View {
 
     private func buy(room: Int, item: Int, price: Int) {
         guard services.economy.canAfford(price) else {
-            services.audio.play(SoundName("nope"))
+            services.feel(.refused)
             toast = L("house.need", n: price - services.economy.coins)
             nav.show(.needMore("coins"))
             return
         }
         if BooProgress.buyItem(room: room, item: item, services: services) {
-            services.audio.play(.unlock)
-            services.haptics.success()
+            services.feel(.unlock)
             newItem = BooMeta.roomItems[room][item]
         }
     }
@@ -184,7 +183,7 @@ struct BooHouseView: View {
     var newItem: String? = nil
     var onTapRoom: ((Int?) -> Void)? = nil
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.booIsCalm) private var isCalm
 
     private var litRooms: [Int] {
         return (0..<BooRules.rooms.count).filter { BooProgress.isRoomLit($0, highestFinished: highestFinished) }
@@ -211,6 +210,29 @@ struct BooHouseView: View {
                 let hy = (location.y - place.y) / scale
                 onTapRoom?(room(atX: hx, y: hy))
             }
+            .overlay { roomElements(place) }
+        }
+    }
+
+    /// VoiceOver: one element per room (R01 B-035).
+    @ViewBuilder
+    private func roomElements(_ place: Placement) -> some View {
+        if let onTapRoom = onTapRoom, focus == nil {
+            ZStack {
+                ForEach(0..<BooRules.rooms.count, id: \.self) { index in
+                    let r = BooMeta.roomRect(index)
+                    let isLit = litRooms.contains(index)
+                    Color.clear
+                        .frame(width: r.width * place.scale, height: r.height * place.scale)
+                        .position(x: place.x + r.midX * place.scale, y: place.y + r.midY * place.scale)
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(L("room.\(BooRules.rooms[index])")))
+                        .accessibilityValue(Text(isLit ? "" : L("house.lock", n: BooProgress.unlockLevel(room: index))))
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { onTapRoom(index) }
+                }
+            }
+            .allowsHitTesting(false)
         }
     }
 
@@ -247,7 +269,7 @@ struct BooHouseView: View {
         let litRects: [CGRect] = litRooms.map { BooMeta.roomRect($0).insetBy(dx: -14, dy: -14) }
         let itemRects: [CGRect] = litRooms.flatMap { room in
             BooMeta.roomItems[room]
-                .filter { items.contains($0) }
+                .filter { items.contains($0) && $0 != newItem }
                 .compactMap { BooMeta.itemRects[$0]?.insetBy(dx: -12, dy: -12) }
         }
         return ZStack(alignment: .topLeading) {
@@ -262,6 +284,10 @@ struct BooHouseView: View {
                 .resizable()
                 .frame(width: BooMeta.houseSize.width, height: BooMeta.houseSize.height)
                 .mask(alignment: .topLeading) { BooHouseMask(rects: itemRects) }
+            if let id = newItem, let rect = BooMeta.itemRects[id]?.insetBy(dx: -12, dy: -12) {
+                ShellLightUp(image: "house_items", rect: rect, scale: 1)
+                    .id(id)
+            }
             ForEach(litRooms, id: \.self) { room in
                 roomGlow(room)
             }
@@ -277,7 +303,7 @@ struct BooHouseView: View {
                 litRooms: litRooms,
                 scale: scale,
                 showsWisp: showsWisp,
-                isStill: reduceMotion || BooMeta.isPreview
+                isStill: isCalm || BooMeta.isPreview
             )
         }
         .frame(width: BooMeta.houseSize.width, height: BooMeta.houseSize.height, alignment: .topLeading)
@@ -287,8 +313,10 @@ struct BooHouseView: View {
         let r = BooMeta.roomRect(room)
         let hex: UInt32 = room == 4 ? 0x5FD0FF : (room == 5 ? 0xB59AFF : 0xFFB050)
         let color = Color(booMetaHex: hex)
+        // Elliptical: it reaches zero at the edge on every side, so no outline is visible (R01 B-031).
         return Ellipse()
-            .fill(RadialGradient(colors: [color.opacity(0.26), color.opacity(0)], center: .center, startRadius: 0, endRadius: r.width * 0.7))
+            .fill(EllipticalGradient(colors: [color.opacity(0.26), color.opacity(0)], center: .center,
+                                     startRadiusFraction: 0, endRadiusFraction: 0.5))
             .frame(width: r.width * 1.4, height: r.height * 2)
             .offset(x: r.minX - r.width * 0.2, y: r.minY - r.height * 0.5)
             .blendMode(.plusLighter)

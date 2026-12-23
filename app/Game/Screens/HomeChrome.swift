@@ -122,12 +122,13 @@ struct ShellFloat: ViewModifier {
     var duration: Double = 1.6
     var delay: Double = 0
     @State var isUp = false
+    @Environment(\.booIsCalm) var isCalm
 
     func body(content: Content) -> some View {
         content
             .offset(y: isUp ? -amount : 0)
             .onAppear {
-                guard !ShellArt.isStill else { return }
+                guard !ShellArt.isStill, !isCalm else { return }
                 withAnimation(Animation.easeInOut(duration: duration).repeatForever(autoreverses: true).delay(delay)) {
                     isUp = true
                 }
@@ -138,12 +139,13 @@ struct ShellFloat: ViewModifier {
 /// The Play button breathes a little.
 struct ShellBreathe: ViewModifier {
     @State var isBig = false
+    @Environment(\.booIsCalm) var isCalm
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(isBig ? 1.03 : 1)
             .onAppear {
-                guard !ShellArt.isStill else { return }
+                guard !ShellArt.isStill, !isCalm else { return }
                 withAnimation(Animation.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
                     isBig = true
                 }
@@ -306,6 +308,8 @@ struct ShellCoinPill: View {
                     .scaledToFit()
                     .frame(width: 32, height: 32)
                 Text(String(economy.coins))
+                    .contentTransition(.numericText(value: Double(economy.coins)))
+                    .animation(.easeOut(duration: 0.7), value: economy.coins)
                     .font(theme.font(.display, size: 18))
                     .foregroundStyle(ShellArt.text)
                     .monospacedDigit()
@@ -556,6 +560,7 @@ struct ShellHardTag: View {
             .font(theme.font(.bodyBold, size: 13))
             .foregroundStyle(Color.white)
             .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
             .background(Capsule().fill(LinearGradient(colors: [Color(shellHex: 0xFF7A8A), Color(shellHex: 0xE02A5A)],
@@ -584,5 +589,50 @@ struct ShellToast: View {
         }
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+}
+
+// MARK: - A part of the house that lights up
+
+/// One rectangle of a house picture that fades in with sparks: a new room (R01 B-017) or a thing just bought (B-057).
+/// `rect` is in picture pixels (800 x 1240); `scale` turns them into points.
+struct ShellLightUp: View {
+    @Environment(\.booIsCalm) private var isCalm
+    let image: String
+    let rect: CGRect
+    let scale: CGFloat
+    @State private var isLit = false
+    @State private var sparks = false
+
+    var body: some View {
+        let width = ShellHouseData.size.width * scale
+        let height = ShellHouseData.size.height * scale
+        ZStack(alignment: .topLeading) {
+            Image(image)
+                .resizable()
+                .frame(width: width, height: height)
+                .mask(ShellRectMask(rects: [rect], scale: scale))
+                .opacity(isLit ? 1 : 0)
+            ForEach(0..<(isCalm ? 4 : 12), id: \.self) { i in
+                let angle: Double = Double(i) * 2.4
+                let reach: CGFloat = sparks ? 0.25 + 0.2 * CGFloat(i % 3) : 0
+                let dx: CGFloat = CGFloat(cos(angle)) * rect.width * reach
+                let dy: CGFloat = CGFloat(sin(angle)) * rect.height * reach
+                Image("fx_spark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+                    .scaleEffect(sparks ? 0.2 : 1)
+                    .opacity(sparks ? 0 : (isLit ? 1 : 0))
+                    .position(x: (rect.midX + dx) * scale, y: (rect.midY + dy) * scale)
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.9).delay(0.35)) { isLit = true }
+            withAnimation(.easeOut(duration: 1.1).delay(0.75)) { sparks = true }
+        }
     }
 }

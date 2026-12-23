@@ -331,6 +331,13 @@ extension BooProgress {
         return services.save.data.bestScores[endlessKey] ?? 0
     }
 
+    /// Only the best score. The run goes on and is not counted yet.
+    @MainActor
+    static func raiseEndlessBest(_ score: Int, services: GameServices) {
+        guard score > endlessBest(services) else { return }
+        services.save.update { $0.bestScores[endlessKey] = score }
+    }
+
     /// Saves a finished run. Returns true for a new best.
     @MainActor
     @discardableResult
@@ -342,7 +349,8 @@ extension BooProgress {
 
     @MainActor
     static func isGiftReady(_ services: GameServices, now: Date = Date()) -> Bool {
-        return services.save.data.lastGiftKey != DayClock.key(for: now)
+        // Later days compare as greater. A clock set back pays nothing (R01-03).
+        return DayClock.key(for: now) > services.save.data.lastGiftKey
     }
 
     /// Pays tonight's gift once: 30, or 60 when `doubled` (after a rewarded ad). A pass holder also gets the pass coins.
@@ -420,7 +428,8 @@ enum BooRules {
         switch mode {
         case .journey: return rooms[min(5, max(0, (level - 1) / 50))]
         case .daily: return "porch"
-        case .endless: return "tower"
+        // `level` is the board number: another room every 3 boards, as in the prototype (R01 B-072).
+        case .endless: return rooms[(5 + (max(1, level) - 1) / 3) % 6]
         }
     }
 

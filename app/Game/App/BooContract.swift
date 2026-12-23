@@ -58,6 +58,9 @@ enum BooSheet: Identifiable, Hashable {
 final class BooNav: ObservableObject {
     @Published private(set) var route: BooRoute
     @Published var sheet: BooSheet?
+    /// A short message over any screen, such as "+30 coins". Goes away by itself.
+    @Published private(set) var note: String?
+    private var noteTask: Task<Void, Never>?
     private var stack: [BooRoute] = []
 
     init(start: BooRoute = .splash) {
@@ -85,6 +88,17 @@ final class BooNav: ObservableObject {
 
     func show(_ s: BooSheet) { sheet = s }
     func dismissSheet() { sheet = nil }
+
+    func say(_ text: String) {
+        note = text
+        UIAccessibility.post(notification: .announcement, argument: text)
+        noteTask?.cancel()
+        noteTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if Task.isCancelled { return }
+            self?.note = nil
+        }
+    }
 
     func play(level: Int) { go(.play(BooPlayRequest(mode: .journey, level: level))) }
 }

@@ -9,6 +9,9 @@ struct BooHomeScreen: View {
     @EnvironmentObject var store: Store
     @Environment(\.theme) var theme
 
+    /// A room that was lit since Home was last seen: it lights up now.
+    @State private var newRoom: Int?
+
     init() {}
 
     private var finished: Int { return save.data.highestLevelFinished }
@@ -28,7 +31,7 @@ struct BooHomeScreen: View {
             ShellBackground(image: "bg_sky")
             VStack(spacing: 0) {
                 header
-                ShellHouseView(finished: finished, freed: progress.freed, items: progress.houseItems)
+                ShellHouseView(finished: finished, freed: progress.freed, items: progress.houseItems, newRoom: newRoom)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal, 8)
                     .padding(.bottom, -14)
@@ -46,7 +49,15 @@ struct BooHomeScreen: View {
             }
         }
         .onAppear {
-            _ = economy.claimPassGift(isPass: store.isPass)
+            let paid = economy.claimPassGift(isPass: store.isPass)
+            if paid > 0 {
+                services.feel(.coin)
+                nav.say(L("toast.coins", n: paid))
+            }
+            if !ShellArt.isStill, let room = BooProgress.takeNewlyLitRoom(services) {
+                newRoom = room
+                services.feel(.candle)
+            }
         }
     }
 
@@ -159,9 +170,10 @@ private struct HomeTile: View {
                 Image(icon)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 52, height: 52)
+                    // 46 and a little higher than before: two lines of text have room below it (R01 B-025).
+                    .frame(width: 46, height: 46)
                     .shadow(color: Color.black.opacity(0.4), radius: 3, x: 0, y: 3)
-                    .offset(y: -10)
+                    .offset(y: -12)
                 VStack {
                     Spacer(minLength: 0)
                     Text(title)
@@ -192,6 +204,7 @@ private struct HomeTile: View {
         }
         .buttonStyle(ShellPressStyle())
         .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(badge ? L("home.tonight") : ""))
     }
 }
 
@@ -249,6 +262,7 @@ struct ShellHouseView: View {
     let finished: Int
     let freed: [String: Int]
     let items: [String]
+    var newRoom: Int?
 
     private struct Placement: Identifiable {
         let id: Int
@@ -278,6 +292,10 @@ struct ShellHouseView: View {
                 .resizable()
                 .frame(width: width, height: height)
                 .mask(ShellRectMask(rects: litRects, scale: scale))
+            if let room = newRoom, let rect = roomRect(room) {
+                ShellLightUp(image: "house_lit", rect: rect, scale: scale)
+                    .id(room)
+            }
             if !itemRects.isEmpty {
                 Image("house_items")
                     .resizable()
@@ -311,7 +329,14 @@ struct ShellHouseView: View {
     }
 
     private var litRects: [CGRect] {
-        return litRooms.compactMap { ShellHouseData.rooms[$0] }
+        return BooRules.rooms.indices
+            .filter { $0 != newRoom && litRooms.contains(BooRules.rooms[$0]) }
+            .compactMap { roomRect($0) }
+    }
+
+    /// The soft edges are in the pictures, so the cut must be a little wider (R01 B-064). Same as on the House screen.
+    private func roomRect(_ room: Int) -> CGRect? {
+        return ShellHouseData.rooms[BooRules.rooms[room]]?.insetBy(dx: -14, dy: -14)
     }
 
     private var itemRects: [CGRect] {
@@ -319,7 +344,7 @@ struct ShellHouseView: View {
         for room in litRooms {
             guard let list = ShellHouseData.items[room] else { continue }
             for (item, rect) in list where items.contains(item) {
-                out.append(rect)
+                out.append(rect.insetBy(dx: -12, dy: -12))
             }
         }
         return out
@@ -329,7 +354,8 @@ struct ShellHouseView: View {
         let lit = litRooms
         guard !lit.isEmpty else { return [] }
         var met: [Int] = []
-        for i in 0..<ShellArt.families.count where (freed[ShellArt.families[i]] ?? 0) > 0 {
+        // The same order as on the House screen, so every family is in the same room there (R01 B-063).
+        for i in BooEngine.familyOrder where (freed[ShellArt.families[i]] ?? 0) > 0 {
             met.append(i)
         }
         if met.isEmpty { met = [1] }

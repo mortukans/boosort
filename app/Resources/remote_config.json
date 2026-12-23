@@ -11,7 +11,7 @@
     "denseMinGapSeconds": 40,
     "afterRewardedGapSeconds": 60,
     "bannerFromLevel": 6,
-    "appOpenAwaySeconds": 14400,
+    "appOpenAwaySeconds": 7200,
     "appOpenFromDay": 2,
     "endlessContinuesPerRun": 1,
     "endlessRunsCountAsLevels": true,

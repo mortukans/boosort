@@ -157,15 +157,16 @@ private struct BooShopBody: View {
                     Text(L("shop.noads"))
                         .font(theme.font(.bodyBold, size: 17))
                         .foregroundStyle(theme.color(.text))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(L("shop.noads.sub"))
                         .font(theme.font(.body, size: 14))
                         .foregroundStyle(theme.color(.textSoft))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                priceButton(.removeAds, width: 100)
+                priceButton(.removeAds, width: 72)
             }
         }
     }
@@ -206,7 +207,8 @@ private struct BooShopBody: View {
     }
 
     private var offlineNote: some View {
-        let text = LMoney("shop.offline")
+        // Apple answered but has no products: that is not the player's internet (R01 B-039).
+        let text = store.hasNoProducts ? LMoney("shop.closed") : LMoney("shop.offline")
         return Group {
             if !text.isEmpty {
                 Text(text)
@@ -337,12 +339,12 @@ private struct BooShopBody: View {
                 tapSound()
                 nav.show(.pass(from: "jar_\(style)"))
             } label: {
-                HStack(spacing: 4) {
-                    Image("icon_crown").resizable().scaledToFit().frame(width: 22, height: 22)
+                HStack(spacing: 3) {
+                    Image("icon_crown").resizable().scaledToFit().frame(width: 18, height: 18)
                     Text(L("shop.passonly"))
                 }
             }
-            .buttonStyle(MoneyButtonStyle(theme: theme, kind: .violet, height: 44, fontSize: 15))
+            .buttonStyle(MoneyButtonStyle(theme: theme, kind: .violet, height: 44, fontSize: 14, side: 6))
         } else {
             coinButton(price: BooRules.jarPrices[style] ?? 0) { buyStyle(style) }
         }
@@ -475,6 +477,7 @@ private struct BooShopBody: View {
     private func restore() async {
         tapSound()
         let found = await store.restore()
+        if !found, store.wasRestoreCancelled { return }
         toast.show(found ? L("toast.restored") : LMoney("shop.restore.none"))
     }
 

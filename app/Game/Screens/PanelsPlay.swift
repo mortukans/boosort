@@ -373,6 +373,8 @@ struct BooPausePanel: View {
 // MARK: - 12 Win
 
 struct BPStarsRow: View {
+    @EnvironmentObject private var services: GameServices
+    @Environment(\.booIsCalm) private var isCalm
     let stars: Int
     @State private var shown = 0
 
@@ -384,12 +386,12 @@ struct BPStarsRow: View {
         }
         .padding(.top, 4)
         .onAppear {
-            if UIAccessibility.isReduceMotionEnabled {
-                shown = stars
-                return
-            }
+            guard shown == 0 else { return }
+            if isCalm { shown = stars }
             for index in 1...3 where index <= stars {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.26 * Double(index)) {
+                    services.feel(.star(index))
+                    guard !isCalm else { return }
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { shown = index }
                 }
             }
@@ -460,7 +462,7 @@ struct BooWinPanel: View {
                     .animation(.easeOut(duration: 0.7), value: coinsShown)
                 }
                 if info.isDaily {
-                    Text(L("win.streak", n: info.streak))
+                    Text(info.streak == 1 ? L("win.streak1") : L("win.streak", n: info.streak))
                         .font(theme.font(.bodyBold, size: 17))
                         .foregroundStyle(theme.color(.text))
                         .padding(.vertical, 12)
@@ -479,7 +481,12 @@ struct BooWinPanel: View {
                 BPPanelNote(text: note)
             }
             // Behind the panel and outside its height, so the panel stays in the middle of the screen.
-            .background(alignment: .top) { heroGhosts.offset(y: -104) }
+            // Smaller on short phones, where the panel begins close to the top edge (R01 B-024).
+            .background(alignment: .top) {
+                heroGhosts
+                    .scaleEffect(BooPhone.isShort ? 0.6 : 1, anchor: .bottom)
+                    .offset(y: -104)
+            }
     }
 
     private var movesLine: String? {
@@ -527,6 +534,66 @@ struct BooWinPanel: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(red: 0.09, green: 0.04, blue: 0.27).opacity(0.5)))
+    }
+}
+
+/// 90 paper pieces that shoot up and fall down once (fx.confetti in the prototype). 20 with less motion.
+struct BooConfetti: View {
+    @Environment(\.booIsCalm) private var isCalm
+    @State private var start = Date()
+    @State private var pieces: [Piece] = []
+    /// onAppear comes again when a full screen ad closes. Once is enough.
+    @State private var didStart = false
+
+    private struct Piece {
+        var x: Double
+        var vx: Double
+        var vy: Double
+        var turn: Double
+        var spin: Double
+        var life: Double
+        var size: Double
+        var color: Color
+        var isRound: Bool
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: pieces.isEmpty)) { context in
+            Canvas { canvas, size in
+                let t = context.date.timeIntervalSince(start)
+                for piece in pieces where t < piece.life {
+                    let x = size.width * (piece.x + piece.vx * t * 0.5)
+                    let y = size.height * (0.38 + piece.vy * t + 0.55 * t * t)
+                    var layer = canvas
+                    layer.opacity = min(1, (piece.life - t) / 0.4)
+                    layer.translateBy(x: x, y: y)
+                    layer.rotate(by: .radians(piece.turn + piece.spin * t))
+                    let box = CGRect(x: -piece.size / 2, y: -piece.size / 3, width: piece.size, height: piece.size * 0.66)
+                    let shape = piece.isRound ? Path(ellipseIn: box) : Path(roundedRect: box, cornerRadius: 2)
+                    layer.fill(shape, with: .color(piece.color))
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !didStart else { return }
+            didStart = true
+            start = Date()
+            pieces = (0..<(isCalm ? 20 : 90)).map { i in
+                Piece(
+                    x: 0.25 + Double.random(in: 0...0.5), vx: Double.random(in: -0.75...0.75),
+                    vy: -Double.random(in: 0.25...1), turn: Double.random(in: 0...6),
+                    spin: Double.random(in: -6...6), life: Double.random(in: 1.8...3.2),
+                    size: Double.random(in: 6...14), color: ShellArt.familyColor(i % 10), isRound: i % 4 == 0)
+            }
+        }
+        .task {
+            // Nothing to draw any more: the clock stops.
+            try? await Task.sleep(nanoseconds: 3_400_000_000)
+            pieces = []
+        }
     }
 }
 
@@ -586,7 +653,7 @@ struct BooFailPanel: View {
             }
             .frame(height: 170)
             .accessibilityHidden(true)
-            BPPanelText(text: L("fail.body"))
+            BPPanelText(text: canRevive ? L("fail.body") : L("fail.body2"))
                 .padding(.top, 12)
                 .padding(.bottom, 18)
             VStack(spacing: 10) {
@@ -627,7 +694,7 @@ struct BooEndlessOverPanel: View {
     let onHome: () -> Void
 
     var body: some View {
-        BPPanelFrame(title: L("over.title")) {
+        BPPanelFrame(title: info.isJammed ? L("fail.title") : L("over.title")) {
             ZStack {
                 BPHalo(color: Color(red: 1, green: 0.7, blue: 0.5), size: 260)
                 Image("ghost_nap_free_sleep").resizable().scaledToFit().frame(height: 150)
@@ -776,8 +843,8 @@ struct BooNeedMorePanel: View {
     /// Price of three, or nil when there is no coin offer.
     private var packPrice: Int? {
         switch kind {
-        case .hint: return BooRules.hintPackPrice
-        case .jar: return BooRules.jarPackPrice
+        case .hint: return services.economy.hintPackPrice
+        case .jar: return services.economy.jarPackPrice
         case .undo, .coins: return nil
         }
     }
@@ -827,7 +894,6 @@ struct BooNeedMorePanel: View {
         }
         .environment(\.theme, services.theme)
         .onAppear {
-            services.audio.play(.popup)
             if showsVideo {
                 services.analytics.log(.rewardedOffered(placement: placement.rawValue))
             }
@@ -870,7 +936,9 @@ struct BooNeedMorePanel: View {
             return
         }
         services.audio.play(.coin)
-        close()
+        // Stays busy while the panel goes away: a second fast tap must not pay again (R01-09).
+        isBusy = true
+        nav.dismissSheet()
     }
 
     private func openShop() {

@@ -85,13 +85,17 @@ struct BooMetaIconButton: View {
         case back, gear, close
     }
 
+    @EnvironmentObject private var services: GameServices
     @Environment(\.theme) private var theme
     let icon: Icon
     var size: CGFloat = 48
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            services.feel(.button)
+            action()
+        } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: size * 0.375, style: .continuous)
                     .fill(theme.booMetaColor("colors.button.violet.lip", 0x371A93))
@@ -148,18 +152,24 @@ struct BooMetaPressStyle: ButtonStyle {
 
 /// Coins with a plus; tap opens the shop.
 struct BooMetaCoinPill: View {
+    @EnvironmentObject private var services: GameServices
     @Environment(\.theme) private var theme
     let coins: Int
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            services.feel(.button)
+            action()
+        } label: {
             HStack(spacing: 6) {
                 Image("icon_coin")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 32, height: 32)
                 Text(verbatim: String(coins))
+                    .contentTransition(.numericText(value: Double(coins)))
+                    .animation(.easeOut(duration: 0.7), value: coins)
                     .font(theme.font(.display, size: 19))
                     .foregroundColor(theme.booMetaColor("colors.text", 0xFFF6E6))
                     .lineLimit(1)

@@ -100,6 +100,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(economy.recordDailyWin(now: muchLater), 1)
     }
 
+    /// R01-03: a clock set back pays neither the gift nor the free coins again.
+    func testClockSetBackPaysNothing() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        let today = Date()
+        let yesterday = DayClock.calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: today), 30)
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: yesterday), 0)
+        XCTAssertEqual(economy.claimFreeCoins(40, perDay: 1, now: today), 40)
+        XCTAssertEqual(economy.claimFreeCoins(40, perDay: 1, now: yesterday), 0)
+    }
+
     func testDayNumbers() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Riga"))

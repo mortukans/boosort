@@ -40,26 +40,16 @@ struct SoundName: Hashable {
 /// Sounds and music.
 ///
 /// - The "ambient" session respects the silent switch and lets the player's own music go on.
-/// - Effects run through one AVAudioEngine: a small pool of voices, each a player node plus a varispeed unit,
-///   so a sound can be played faster/slower and higher/lower (real pitch, like the prototype's playbackRate).
+/// - Effects run through one AVAudioEngine on its own queue (EffectPlayer below). A sound that is played faster or
+///   slower is worked out once in memory, like the prototype's playbackRate. No live speed unit (R01 B-008).
 /// - Sounds with variants (sounds.json "pick": "random, no repeat") pick one at random, never the same twice in a row.
 /// - Volume: by default each sound uses its sounds.json mix level. `play(_:volume:)` with a volume uses that volume
 ///   as given (the board passes the sounds.json values already).
 /// - Music: music_loop at 0.40, fades in over 600 ms, ducks to 40% while win/fail play.
 @MainActor
 final class AudioManager {
-    private let voicesPerFormat = 12
-    private let extensions = ["m4a", "caf", "wav", "mp3"]
-
-    private final class Voice {
-        let player = AVAudioPlayerNode()
-        let speed = AVAudioUnitVarispeed()
-    }
-
-    private let engine = AVAudioEngine()
-    private var buffers: [String: AVAudioPCMBuffer] = [:]
-    private var voices: [String: [Voice]] = [:]
-    private var nextVoice: [String: Int] = [:]
+    /// All effects. Its work runs on its own queue, never on the main thread (R01 B-022).
+    private let effects = EffectPlayer()
     private var lastVariant: [String: String] = [:]
     private var lastStart: [String: Date] = [:]
 
@@ -70,7 +60,7 @@ final class AudioManager {
     private var isDucked = false
     private var duckToken = 0
     private var interruptionObserver: NSObjectProtocol?
-    private var engineObserver: NSObjectProtocol?
+    private var hintObserver: NSObjectProtocol?
 
     var musicVolume: Float = BooSoundCatalog.musicVolume {
         didSet { music?.volume = currentMusicTarget }
@@ -89,20 +79,19 @@ final class AudioManager {
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let isOver = raw == AVAudioSession.InterruptionType.ended.rawValue
             Task { @MainActor [weak self] in
-                if isOver {
-                    self?.startEngineIfNeeded()
-                    self?.updateMusic()
+                if isOver, self?.isSuspended == false {
+                    self?.effects.resume { [weak self] in self?.updateMusic() }
                 }
             }
         }
-        // Headphones in or out, route changes: the engine stops itself and must be started again.
-        engineObserver = NotificationCenter.default.addObserver(
-            forName: NSNotification.Name.AVAudioEngineConfigurationChange,
-            object: engine,
+        // The player started or stopped their own music: ours steps back or returns (R01 B-071).
+        hintObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.silenceSecondaryAudioHintNotification,
+            object: AVAudioSession.sharedInstance(),
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.startEngineIfNeeded()
+                self?.updateMusic()
             }
         }
     }
@@ -110,7 +99,6 @@ final class AudioManager {
     /// Call once at launch with the game's own sounds added to the common ones.
     /// Every sound in sounds.json is loaded as well, whatever the list says.
     func prepare(sounds: [SoundName], musicFile: String? = "music_loop") {
-        activateSession()
         var names: [String] = []
         for item in BooSoundCatalog.all {
             names.append(item.name)
@@ -118,24 +106,21 @@ final class AudioManager {
         for sound in SoundName.common + sounds where !names.contains(sound.file) {
             names.append(sound.file)
         }
-        for name in names {
-            load(name)
-        }
-        startEngineIfNeeded()
-        if let musicFile = musicFile, music == nil, let url = fileURL(musicFile) {
+        // Reading 45 files takes a while: not on the main thread, so the first screen is there sooner.
+        effects.prepare(files: names.map { filesToLoad($0) }) { [weak self] in self?.updateMusic() }
+        if let musicFile = musicFile, music == nil, let url = EffectPlayer.fileURL(musicFile) {
             music = try? AVAudioPlayer(contentsOf: url)
             music?.numberOfLoops = -1
             music?.volume = 0
             music?.prepareToPlay()
         }
-        updateMusic()
     }
 
     func apply(musicOn: Bool, soundOn: Bool) {
         isMusicOn = musicOn
         isSoundOn = soundOn
         if !soundOn {
-            stopAllVoices()
+            effects.stopAll()
         }
         updateMusic()
     }
@@ -155,10 +140,10 @@ final class AudioManager {
         if let spec = spec, spec.minGap > 0, let last = lastStart[name], now.timeIntervalSince(last) < spec.minGap {
             return
         }
-        guard let file = pickFile(name), let buffer = buffers[file] else { return }
+        let file = pickFile(name)
         lastStart[name] = now
         let level = (volume ?? BooSoundCatalog.volume(for: name)) * gain
-        start(buffer: buffer, volume: min(1, max(0, level)), rate: rate)
+        effects.play(file: file, orElse: name, volume: min(1, max(0, level)), rate: rate)
         if let spec = spec, spec.ducksMusic {
             duckMusic(seconds: spec.seconds * 0.8)
         }
@@ -198,22 +183,19 @@ final class AudioManager {
 
     /// Stops every effect that is still sounding (for example when a panel closes the level).
     func stopEffects() {
-        stopAllVoices()
+        effects.stopAll()
     }
 
     /// While an ad is on screen or the app is in the background.
     func suspend() {
         isSuspended = true
         music?.pause()
-        stopAllVoices()
-        engine.pause()
+        effects.suspend()
     }
 
     func resume() {
         isSuspended = false
-        activateSession()
-        startEngineIfNeeded()
-        updateMusic()
+        effects.resume { [weak self] in self?.updateMusic() }
     }
 
     /// 2^(semitones/12).
@@ -225,18 +207,6 @@ final class AudioManager {
 
     private var currentMusicTarget: Float {
         return isDucked ? musicVolume * BooSoundCatalog.duckFactor : musicVolume
-    }
-
-    private func activateSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient, mode: .default, options: [])
-        try? session.setActive(true, options: [])
-    }
-
-    private func startEngineIfNeeded() {
-        guard !isSuspended, !engine.isRunning, !voices.isEmpty else { return }
-        engine.prepare()
-        try? engine.start()
     }
 
     private func updateMusic() {
@@ -254,19 +224,9 @@ final class AudioManager {
     }
 
     /// Random variant, never the one that played last time.
-    private func pickFile(_ name: String) -> String? {
-        var files: [String] = []
-        if let spec = BooSoundCatalog.spec(named: name) {
-            for file in spec.files where buffers[file] != nil {
-                files.append(file)
-            }
-        }
-        if files.isEmpty {
-            return buffers[name] != nil ? name : nil
-        }
-        if files.count == 1 {
-            return files[0]
-        }
+    private func pickFile(_ name: String) -> String {
+        let files: [String] = filesToLoad(name)
+        guard files.count > 1 else { return files.first ?? name }
         var index = Int.random(in: 0..<files.count)
         if files[index] == lastVariant[name] {
             index = (index + 1) % files.count
@@ -276,85 +236,200 @@ final class AudioManager {
         return chosen
     }
 
-    private func start(buffer: AVAudioPCMBuffer, volume: Float, rate: Float) {
-        startEngineIfNeeded()
-        guard engine.isRunning else { return }
-        let key = formatKey(buffer.format)
-        guard let pool = voices[key], !pool.isEmpty else { return }
-        let index = (nextVoice[key] ?? 0) % pool.count
-        nextVoice[key] = index + 1
-        let voice = pool[index]
-        voice.player.stop()
-        voice.speed.rate = min(4, max(0.25, rate))
-        voice.player.volume = volume
-        voice.player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
-        voice.player.play()
+    /// All variants of a sound. A name that is not in the catalog has one file of the same name.
+    private func filesToLoad(_ name: String) -> [String] {
+        return BooSoundCatalog.spec(named: name)?.files ?? [name]
+    }
+}
+
+/// R01 B-008, B-022: the effects, rebuilt.
+///
+/// - One serial queue owns the engine. `AVAudioPlayerNode.play()` waits for the sound hardware; that wait is no longer
+///   on the main thread.
+/// - The players start once and keep running. A new sound only hands over its buffer (`.interrupts`), so nothing is
+///   stopped, changed and started again for every sound.
+/// - Faster and slower sounds are resampled once and kept. The crash of the review build was inside Apple's live speed
+///   unit (AUVarispeed); that unit is not used any more.
+///
+/// `@unchecked Sendable`: every stored value is touched on `queue` only.
+private final class EffectPlayer: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "boosort.effects", qos: .userInitiated)
+    private let voicesPerFormat = 12
+    private let engine = AVAudioEngine()
+    private var buffers: [String: AVAudioPCMBuffer] = [:]
+    /// "ghost_swirl_2|1.122": the same sound at another speed.
+    private var resampled: [String: AVAudioPCMBuffer] = [:]
+    private var voices: [String: [AVAudioPlayerNode]] = [:]
+    private var nextVoice: [String: Int] = [:]
+    private var isSuspended = false
+    private var engineObserver: NSObjectProtocol?
+
+    init() {
+        // Headphones in or out, route changes: the engine stops itself and must be started again.
+        engineObserver = NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.queue.async { self.startIfNeeded() }
+        }
     }
 
-    private func stopAllVoices() {
-        for pool in voices.values {
-            for voice in pool {
-                voice.player.stop()
+    /// Starts the audio session, reads all files, starts the engine. `ready` runs on the main thread once the session
+    /// is active, before the files are read.
+    func prepare(files groups: [[String]], ready: @escaping @MainActor () -> Void) {
+        queue.async {
+            self.activateSession()
+            Task { @MainActor in ready() }
+            for files in groups {
+                for file in files { self.load(file) }
             }
+            self.startIfNeeded()
         }
     }
 
-    /// Loads every file of a sound (all variants) into memory.
-    private func load(_ name: String) {
-        var files: [String] = []
-        if let spec = BooSoundCatalog.spec(named: name) {
-            files = spec.files
-        } else {
-            files = [name]
-        }
-        // A missing variant falls back to the plain file.
-        var loadedAny = false
-        for file in files {
-            if loadBuffer(file) { loadedAny = true }
-        }
-        if !loadedAny, files != [name] {
-            _ = loadBuffer(name)
+    func play(file: String, orElse fallback: String, volume: Float, rate: Float) {
+        let askedAt = DispatchTime.now().uptimeNanoseconds
+        queue.async {
+            // Asked while the files were still being read or the phone was busy: too late is worse than silent.
+            guard DispatchTime.now().uptimeNanoseconds - askedAt < 250_000_000, !self.isSuspended else { return }
+            // A missing variant falls back to the plain file.
+            if self.buffers[file] == nil { self.load(fallback) }
+            let name = self.buffers[file] != nil ? file : fallback
+            guard let buffer = self.buffer(name, rate: rate) else { return }
+            self.startIfNeeded()
+            guard self.engine.isRunning else { return }
+            let key = EffectPlayer.formatKey(buffer.format)
+            guard let pool = self.voices[key], !pool.isEmpty else { return }
+            let index = (self.nextVoice[key] ?? 0) % pool.count
+            self.nextVoice[key] = index + 1
+            let player = pool[index]
+            player.volume = volume
+            player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+            if !player.isPlaying { player.play() }
         }
     }
 
-    private func loadBuffer(_ file: String) -> Bool {
-        if buffers[file] != nil { return true }
-        guard let url = fileURL(file) else { return false }
+    /// Silence now. The players start again with the next sound.
+    func stopAll() {
+        queue.async { self.stopPlayers() }
+    }
+
+    func suspend() {
+        queue.async {
+            self.isSuspended = true
+            self.stopPlayers()
+            self.engine.pause()
+        }
+    }
+
+    /// `ready` runs on the main thread once the audio session is active again.
+    func resume(ready: @escaping @MainActor () -> Void) {
+        queue.async {
+            self.isSuspended = false
+            self.activateSession()
+            self.startIfNeeded()
+            Task { @MainActor in ready() }
+        }
+    }
+
+    // MARK: On the queue
+
+    private func activateSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.ambient, mode: .default, options: [])
+        try? session.setActive(true, options: [])
+    }
+
+    private func startIfNeeded() {
+        guard !isSuspended, !engine.isRunning, !voices.isEmpty else { return }
+        // After a stop the players may still say "playing". Stopped ones start again with their next sound.
+        stopPlayers()
+        engine.prepare()
+        try? engine.start()
+    }
+
+    private func stopPlayers() {
+        for pool in voices.values {
+            for player in pool { player.stop() }
+        }
+    }
+
+    private func load(_ file: String) {
+        guard buffers[file] == nil, let url = EffectPlayer.fileURL(file) else { return }
         do {
             let audioFile = try AVAudioFile(forReading: url)
             let format = audioFile.processingFormat
             let frames = AVAudioFrameCount(audioFile.length)
-            guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return false }
+            guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
             try audioFile.read(into: buffer)
             buffers[file] = buffer
             makeVoicesIfNeeded(for: format)
-            return true
         } catch {
-            return false
+            return
         }
     }
 
     private func makeVoicesIfNeeded(for format: AVAudioFormat) {
-        let key = formatKey(format)
+        let key = EffectPlayer.formatKey(format)
         guard voices[key] == nil else { return }
-        var pool: [Voice] = []
+        var pool: [AVAudioPlayerNode] = []
         for _ in 0..<voicesPerFormat {
-            let voice = Voice()
-            engine.attach(voice.player)
-            engine.attach(voice.speed)
-            engine.connect(voice.player, to: voice.speed, format: format)
-            engine.connect(voice.speed, to: engine.mainMixerNode, format: format)
-            pool.append(voice)
+            let player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            pool.append(player)
         }
         voices[key] = pool
     }
 
-    private func formatKey(_ format: AVAudioFormat) -> String {
+    private func buffer(_ name: String, rate: Float) -> AVAudioPCMBuffer? {
+        guard let source = buffers[name] else { return nil }
+        let speed = Double(min(4, max(0.25, rate)))
+        if abs(speed - 1) < 0.001 { return source }
+        let key = "\(name)|\(Int((speed * 1000).rounded()))"
+        if let found = resampled[key] { return found }
+        guard let made = EffectPlayer.resample(source, speed: speed) else { return source }
+        resampled[key] = made
+        return made
+    }
+
+    /// Reads the samples `speed` times as fast, with a smooth curve through four neighbors (Catmull-Rom).
+    private static func resample(_ source: AVAudioPCMBuffer, speed: Double) -> AVAudioPCMBuffer? {
+        let count = Int(source.frameLength)
+        let length = Int(Double(count) / speed)
+        guard count > 4, length > 0, let input = source.floatChannelData,
+              let result = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: AVAudioFrameCount(length)),
+              let output = result.floatChannelData, !source.format.isInterleaved else { return nil }
+        result.frameLength = AVAudioFrameCount(length)
+        let last = count - 1
+        for channel in 0..<Int(source.format.channelCount) {
+            let from: UnsafeMutablePointer<Float> = input[channel]
+            let to: UnsafeMutablePointer<Float> = output[channel]
+            for i in 0..<length {
+                let position = Double(i) * speed
+                let k = min(last, Int(position))
+                let t = Float(position - Double(k))
+                let a = from[max(0, k - 1)]
+                let b = from[k]
+                let c = from[min(last, k + 1)]
+                let d = from[min(last, k + 2)]
+                let c1: Float = 0.5 * (c - a)
+                let c2: Float = a - 2.5 * b + 2 * c - 0.5 * d
+                let c3: Float = 0.5 * (d - a) + 1.5 * (b - c)
+                to[i] = ((c3 * t + c2) * t + c1) * t + b
+            }
+        }
+        return result
+    }
+
+    private static func formatKey(_ format: AVAudioFormat) -> String {
         return "\(format.channelCount)-\(Int(format.sampleRate))"
     }
 
-    private func fileURL(_ name: String) -> URL? {
-        for ext in extensions {
+    static func fileURL(_ name: String) -> URL? {
+        for ext in ["m4a", "caf", "wav", "mp3"] {
             if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url }
             if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "audio") { return url }
         }

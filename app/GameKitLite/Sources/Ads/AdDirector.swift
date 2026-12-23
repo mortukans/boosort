@@ -35,6 +35,8 @@ final class AdDirector: ObservableObject {
         let ledger = save.value(AdLedger.self, key: AdDirector.ledgerKey) ?? AdLedger()
         interstitialsShown = ledger.interstitialsShown
         passAutoOpened = ledger.passAutoOpened
+        // R01 B-067: the pause between ads also holds after a restart of the app.
+        history = ledger.history ?? AdHistory()
 
         // Pass jar styles (silver, gold, opal) go back to classic as soon as the pass is not active.
         // Fires once at start with the last known value, and again whenever StoreKit changes its answer.
@@ -51,6 +53,7 @@ final class AdDirector: ObservableObject {
         var ledger = AdLedger()
         ledger.interstitialsShown = interstitialsShown
         ledger.passAutoOpened = passAutoOpened
+        ledger.history = history
         save.setValue(ledger, key: AdDirector.ledgerKey)
     }
 
@@ -95,8 +98,9 @@ final class AdDirector: ObservableObject {
     /// Returns true if an ad was really shown.
     @discardableResult
     func levelEnded(_ trigger: AdTrigger, level: Int?) async -> Bool {
-        // A level played with a tried-out jar style is over: the player's own style comes back.
-        if trigger != .levelRevived {
+        // A level played with a tried-out jar style is won: the player's own style comes back. A lost level is played
+        // again with it (R01 B-069).
+        if trigger == .levelWon || trigger == .endlessGameOver {
             BooPerks.endTryOut(save: save)
         }
         let context = makeContext(currentLevel: level)
@@ -187,6 +191,7 @@ final class AdDirector: ObservableObject {
         switch outcome {
         case .earned, .closedEarly:
             history.recordRewarded(at: Date().timeIntervalSince1970)
+            saveLedger()
             analytics.log(.adShown(kind: FullScreenAdKind.rewarded.rawValue, placement: placement.rawValue))
             analytics.log(.rewardedFinished(placement: placement.rawValue, earned: outcome == .earned))
         case .notAvailable:
@@ -224,6 +229,7 @@ final class AdDirector: ObservableObject {
         let shown = await ads.showAppOpen()
         if shown {
             history.recordAppOpen(at: Date().timeIntervalSince1970)
+            saveLedger()
             analytics.log(.adShown(kind: FullScreenAdKind.appOpen.rawValue, placement: "return"))
         } else {
             analytics.log(.adNotReady(kind: FullScreenAdKind.appOpen.rawValue))
@@ -232,8 +238,13 @@ final class AdDirector: ObservableObject {
 
     // MARK: Banner
 
+    /// `currentLevel` nil = Daily Haunt or All Night Long: there the banner is on from the start (GAME-DESIGN.md 13).
     func showsBanner(currentLevel: Int?) -> Bool {
-        return AdPacer.banner(context: makeContext(currentLevel: currentLevel), rules: config.values.ads).shouldShow
+        var context = makeContext(currentLevel: currentLevel)
+        if currentLevel == nil {
+            context.progressLevel = max(context.progressLevel, config.values.ads.bannerFromLevel)
+        }
+        return AdPacer.banner(context: context, rules: config.values.ads).shouldShow
     }
 
     /// Space to keep free under the board. Read it once when the play screen opens and keep it for that level.
@@ -247,6 +258,7 @@ final class AdDirector: ObservableObject {
 struct AdLedger: Codable, Equatable {
     var interstitialsShown: Int = 0
     var passAutoOpened: Bool = false
+    var history: AdHistory?
 
     init() {}
 
@@ -254,9 +266,10 @@ struct AdLedger: Codable, Equatable {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         interstitialsShown = try box.decodeIfPresent(Int.self, forKey: .interstitialsShown) ?? 0
         passAutoOpened = try box.decodeIfPresent(Bool.self, forKey: .passAutoOpened) ?? false
+        history = try? box.decodeIfPresent(AdHistory.self, forKey: .history)
     }
 
     enum CodingKeys: String, CodingKey {
-        case interstitialsShown, passAutoOpened
+        case interstitialsShown, passAutoOpened, history
     }
 }

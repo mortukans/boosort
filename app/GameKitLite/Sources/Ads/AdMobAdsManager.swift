@@ -23,6 +23,9 @@ final class AdMobAdsManager: AdsManaging {
     private var currentRelay: FullScreenRelay?
     private var pending: CheckedContinuation<Bool, Never>?
     private var didAppear = false
+    // An ad that came up after the watchdog had given up. Kept alive until the player closes it.
+    private var lateAd: AnyObject?
+    private var lateRelay: FullScreenRelay?
 
     private var bannerView: BannerView?
     private var bannerWidth: CGFloat = 0
@@ -93,6 +96,13 @@ final class AdMobAdsManager: AdsManaging {
         interstitials?.loadIfNeeded()
         rewardeds?.loadIfNeeded()
         appOpens?.loadIfNeeded()
+    }
+
+    func refreshExpired() {
+        guard isStarted else { return }
+        interstitials?.refreshExpired()
+        rewardeds?.refreshExpired()
+        appOpens?.refreshExpired()
     }
 
     private func logFailure(_ kind: FullScreenAdKind, _ message: String) {
@@ -189,8 +199,27 @@ final class AdMobAdsManager: AdsManaging {
     /// Shows an ad and waits until it is closed. Always resumes exactly once, also when the SDK fails or stays silent.
     private func present(_ ad: AnyObject, show: (FullScreenRelay) -> Void) async -> Bool {
         let relay = FullScreenRelay()
-        relay.onAppear = { [weak self] in self?.didAppear = true }
-        relay.onFinish = { [weak self] shown in self?.finish(shown: shown) }
+        relay.onAppear = { [weak self, weak relay] in
+            guard let self = self, let relay = relay else { return }
+            if self.currentRelay === relay {
+                self.didAppear = true
+            } else if self.lateRelay === relay {
+                // R01-02: the game went on without it. Stop board and sound while it covers the screen.
+                self.isShowingFullScreenAd = true
+                self.onFullScreenChange?(true)
+            }
+        }
+        relay.onFinish = { [weak self, weak relay] shown in
+            guard let self = self, let relay = relay else { return }
+            if self.currentRelay === relay {
+                self.finish(shown: shown)
+            } else if self.lateRelay === relay {
+                self.lateAd = nil
+                self.lateRelay = nil
+                self.isShowingFullScreenAd = false
+                self.onFullScreenChange?(false)
+            }
+        }
         currentAd = ad
         currentRelay = relay
         didAppear = false
@@ -204,11 +233,13 @@ final class AdMobAdsManager: AdsManaging {
         }
     }
 
-    /// If the ad has not appeared after 5 seconds the game goes on without it.
+    /// If the ad has not appeared after 10 seconds the game goes on without it.
     private func startWatchdog(for relay: FullScreenRelay) {
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
             guard let self = self, self.currentRelay === relay, !self.didAppear else { return }
+            self.lateAd = self.currentAd
+            self.lateRelay = relay
             self.finish(shown: false)
         }
     }

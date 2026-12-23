@@ -107,21 +107,19 @@ private struct BooPassBody: View {
     // MARK: Parts
 
     private func hero(small: Bool) -> some View {
-        let big: CGFloat = small ? 116 : 168
-        let side: CGFloat = small ? 72 : 104
+        // As large as in the design, so the terms and the links are in the first view (R01 B-049).
+        let big: CGFloat = small ? 80 : 100
+        let side: CGFloat = small ? 56 : 68
         return ZStack {
             Circle()
                 .fill(RadialGradient(
                     colors: [theme.moneyColor("colors.gold", Color.yellow).opacity(0.45), Color.clear],
                     center: .center, startRadius: 4, endRadius: big))
-                .frame(width: big * 2, height: big * 1.6)
+                .frame(width: big * 2, height: big * 2)
             HStack(alignment: .bottom, spacing: small ? 2 : 6) {
                 Image("ghost_rosie_free_idle").resizable().scaledToFit().frame(height: side)
-                ZStack(alignment: .top) {
-                    Image("ghost_rex_free_happy").resizable().scaledToFit().frame(height: big)
-                    Image("icon_crown").resizable().scaledToFit().frame(width: big * 0.42)
-                        .offset(y: -big * 0.06)
-                }
+                // Rex wears a crown already.
+                Image("ghost_rex_free_happy").resizable().scaledToFit().frame(height: big)
                 Image("ghost_fizz_free_happy").resizable().scaledToFit().frame(height: side)
             }
         }
@@ -355,6 +353,7 @@ private struct BooPassBody: View {
     private func restore() async {
         services.audio.play(.button)
         let found = await store.restore()
+        if !found, store.wasRestoreCancelled { return }
         toast.show(found ? L("toast.restored") : LMoney("shop.restore.none"))
         if found, store.isPass {
             try? await Task.sleep(nanoseconds: 900_000_000)

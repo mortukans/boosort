@@ -10,14 +10,20 @@ struct BooMapScreen: View {
 
     @State var toast: String?
     @State var toastToken = 0
+    /// The chapter whose levels are on screen. Nil until the list has settled.
+    @State private var visibleChapter: Int?
 
     init() {}
 
-    private var current: Int { return min(300, max(1, save.data.highestLevelFinished + 1)) }
+    /// 301 when all levels are won: then level 300 shows its cork and stars too (R01 B-020).
+    private var current: Int { return min(301, max(1, save.data.highestLevelFinished + 1)) }
 
     var body: some View {
         ZStack {
-            ShellBackground(image: ShellArt.background(chapter: ShellArt.chapter(of: current)), dim: 0.16)
+            let chapter = visibleChapter ?? ShellArt.chapter(of: current)
+            ShellBackground(image: ShellArt.background(chapter: chapter), dim: 0.16)
+                .id(chapter)
+                .transition(.opacity)
             VStack(spacing: 0) {
                 ShellTopBar(title: L("map.title"))
                 GeometryReader { geometry in
@@ -26,7 +32,11 @@ struct BooMapScreen: View {
                         current: current,
                         stars: save.data.stars,
                         freed: (save.value(BooProgress.self, key: BooProgress.key) ?? BooProgress()).freed,
-                        onTap: { level in tapped(level) }
+                        onTap: { level in tapped(level) },
+                        onChapter: { chapter in
+                            guard chapter != visibleChapter else { return }
+                            withAnimation(.easeInOut(duration: 0.6)) { visibleChapter = chapter }
+                        }
                     )
                     .frame(width: geometry.size.width, height: geometry.size.height)
                 }
@@ -40,7 +50,7 @@ struct BooMapScreen: View {
 
     private func tapped(_ level: Int) {
         if level > current {
-            services.haptics.mistake()
+            services.feel(.refused)
             showToast(L("toast.locked", n: level))
             return
         }
@@ -51,6 +61,7 @@ struct BooMapScreen: View {
     private func showToast(_ text: String) {
         toastToken += 1
         let token = toastToken
+        UIAccessibility.post(notification: .announcement, argument: text)
         withAnimation(.easeOut(duration: 0.2)) { toast = text }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -101,6 +112,10 @@ private struct MapScroll: View {
     let stars: [Int: Int]
     let freed: [String: Int]
     let onTap: (Int) -> Void
+    let onChapter: (Int) -> Void
+    /// The row of the current level was really drawn.
+    @State private var isShown = false
+    @State private var isSettled = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -109,6 +124,7 @@ private struct MapScroll: View {
                     ForEach(MapEntry.all) { entry in
                         row(entry)
                             .id(entry.id)
+                            .onAppear { appeared(entry) }
                     }
                     MapFooter(width: width)
                 }
@@ -116,19 +132,30 @@ private struct MapScroll: View {
                 .frame(maxWidth: .infinity)
             }
             .onAppear {
-                show(current, proxy)
+                guard !isSettled else { return }
+                show(min(300, current), proxy)
             }
-            .onChange(of: current) { _, level in show(level, proxy) }
+            .onChange(of: current) { _, level in show(min(300, level), proxy) }
         }
     }
 
-    /// More than once: the first jump of a lazy list uses guessed row heights and can land beside the level.
+    /// The first jump of a lazy list uses guessed row heights, and on a slow start the list may not be there yet.
+    /// So it is repeated until the row of the level was drawn, and twice more to land exactly (R01 B-018).
     private func show(_ level: Int, _ proxy: ScrollViewProxy) {
-        for delay in [0, 0.05, 0.15] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        Task { @MainActor in
+            var extra = 2
+            for _ in 0..<20 where extra > 0 {
                 proxy.scrollTo(level, anchor: UnitPoint(x: 0.5, y: 0.56))
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                if isShown { extra -= 1 }
             }
+            isSettled = true
         }
+    }
+
+    private func appeared(_ entry: MapEntry) {
+        if entry.level == min(300, current) { isShown = true }
+        if isSettled, entry.level > 0 { onChapter(entry.chapter) }
     }
 
     @ViewBuilder
@@ -216,6 +243,20 @@ private struct MapLevelRow: View {
     private var x: CGFloat { return MapMetrics.x(level, width: width) }
     private var mid: CGFloat { return MapMetrics.row / 2 }
 
+    /// "Level 12. 3 stars", "Level 84. You are here", "Level 90. Locked. Hard level" (R01 B-075).
+    private var spoken: String {
+        var parts: [String] = [L("play.level", n: level)]
+        if isCurrent {
+            parts.append(L("map.current"))
+        } else if isDone {
+            parts.append(L("a11y.stars", n: max(1, stars)))
+        } else {
+            parts.append(L("a11y.locked"))
+        }
+        if BooLibrary.shared.level(number: level)?.isHard == true { parts.append(L("play.hard")) }
+        return parts.joined(separator: ". ")
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -238,7 +279,7 @@ private struct MapLevelRow: View {
             .frame(width: 76, height: 92)
             .scaleEffect(isCurrent ? 1.28 : 1)
             .position(x: x, y: mid)
-            .accessibilityLabel(Text(L("play.level", n: level)))
+            .accessibilityLabel(Text(spoken))
         }
         .frame(width: width, height: MapMetrics.row)
         .zIndex(isCurrent ? 1 : 0)
@@ -303,7 +344,9 @@ private struct MapJarNode: View {
 
     var body: some View {
         ZStack {
+            // The prototype's jar is slim: 58 of 92 points (R01-11).
             ShellGlassJar(glow: glow, hasCork: isDone)
+                .frame(width: 58)
                 .opacity(isDone || isCurrent ? 1 : 0.92)
             Text(String(level))
                 .font(theme.font(.display, size: 21))

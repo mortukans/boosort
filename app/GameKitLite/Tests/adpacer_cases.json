@@ -350,19 +350,19 @@
    "now": 1000000
   },
   {
-   "rule": "App open: after 4 hours from day 2",
+   "rule": "App open: after 2 hours from day 2",
    "kind": "appOpen",
    "expect": "show",
-   "away": 14400,
+   "away": 7200,
    "day": 2,
    "level": 10,
    "now": 1000000
   },
   {
-   "rule": "App open: just under 4 hours",
+   "rule": "App open: just under 2 hours",
    "kind": "appOpen",
    "expect": "notAwayLongEnough",
-   "away": 14399,
+   "away": 7199,
    "day": 2,
    "level": 10,
    "now": 1000000

@@ -12,6 +12,10 @@ final class ConsentManager: ObservableObject {
     /// When true, Settings must show a "Privacy choices" row that calls showPrivacyOptions().
     @Published private(set) var needsPrivacyRow = false
 
+    /// True once the ads were started. False: offline or refused, so waiting for a video makes no sense.
+    private(set) var mayHaveAds = false
+
+    private var lastInfoFailure: Date?
     private let analytics: AnalyticsLogging
     private let startAds: () -> Void
     private var isRunning = false
@@ -29,7 +33,7 @@ final class ConsentManager: ObservableObject {
     /// Call on every launch. Google asks for the consent status to be refreshed each time. Shows no window.
     func refreshOnLaunch() async {
         if isFinished {
-            startAds()
+            start()
             return
         }
         await updateInfo()
@@ -37,8 +41,13 @@ final class ConsentManager: ObservableObject {
         let askedBefore = UserDefaults.standard.bool(forKey: finishedKey)
         if ConsentInformation.shared.canRequestAds, !formIsWaiting, askedBefore {
             isFinished = true
-            startAds()
+            start()
         }
+    }
+
+    private func start() {
+        mayHaveAds = true
+        startAds()
     }
 
     /// Shows what still has to be asked, then starts the ads. Safe to call many times; does nothing once finished.
@@ -47,23 +56,32 @@ final class ConsentManager: ObservableObject {
         isRunning = true
         defer { isRunning = false }
 
+        // Offline: do not let the player wait again after every level. Two minutes later it is tried again (R01 B-038).
+        let failedJustNow = lastInfoFailure.map { Date().timeIntervalSince($0) < 120 } ?? false
+        guard !failedJustNow else { return }
         if !didUpdateInfo {
             await updateInfo()
         }
-        if let presenter = TopViewController.find() {
-            do {
-                try await ConsentForm.loadAndPresentIfRequired(from: presenter)
-            } catch {
-                // No network or no message set up in AdMob. canRequestAds below still gives the right answer.
+        if didUpdateInfo, ConsentInformation.shared.consentStatus == .required {
+            // Loading and showing are two steps, so a slow connection cannot hold the player, and a form that comes
+            // too late is never shown in the middle of the next level (R01 B-006).
+            if let form = await loadForm(seconds: 5) {
+                if let presenter = TopViewController.find() {
+                    try? await form.present(from: presenter)
+                }
+            } else {
+                lastInfoFailure = Date()
             }
         }
         refreshPrivacyRow()
 
         if ConsentInformation.shared.canRequestAds {
-            await askTrackingIfUseful()
-            isFinished = true
-            UserDefaults.standard.set(true, forKey: finishedKey)
-            startAds()
+            // Not asked because the app was not active: the ads start, the question comes next time (R01 B-068).
+            if await askTrackingIfUseful() {
+                isFinished = true
+                UserDefaults.standard.set(true, forKey: finishedKey)
+            }
+            start()
         }
         analytics.log(.consentFinished(
             canRequestAds: ConsentInformation.shared.canRequestAds,
@@ -94,26 +112,53 @@ final class ConsentManager: ObservableObject {
         // debug.testDeviceIdentifiers = ["YOUR-DEVICE-ID"]
         // parameters.debugSettings = debug
         #endif
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { _ in
-                continuation.resume()
+        // Only a real answer counts, and never more than 5 seconds: the player may be waiting on "Next".
+        didUpdateInfo = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let answer = OneAnswer<Bool>(continuation)
+            ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { error in
+                let isGood = error == nil
+                Task { @MainActor in answer.give(isGood) }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                answer.give(false)
             }
         }
-        didUpdateInfo = true
+        lastInfoFailure = didUpdateInfo ? nil : Date()
         refreshPrivacyRow()
+    }
+
+    /// Nil when Google's form did not load in time.
+    private func loadForm(seconds: Double) async -> ConsentForm? {
+        return await withCheckedContinuation { (continuation: CheckedContinuation<ConsentForm?, Never>) in
+            let answer = OneAnswer<ConsentForm?>(continuation)
+            Task { @MainActor in
+                answer.give(try? await ConsentForm.load())
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                answer.give(nil)
+            }
+        }
     }
 
     private func refreshPrivacyRow() {
         needsPrivacyRow = ConsentInformation.shared.privacyOptionsRequirementStatus == .required
     }
 
-    private func askTrackingIfUseful() async {
+    /// False: it should be asked, but could not be asked now.
+    private func askTrackingIfUseful() async -> Bool {
         guard ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
-              !storageConsentWasRefused else { return }
+              !storageConsentWasRefused else { return true }
         // iOS ignores the request while another window is closing or the app is not active.
-        try? await Task.sleep(nanoseconds: 600_000_000)
-        guard UIApplication.shared.applicationState == .active else { return }
-        _ = await ATTrackingManager.requestTrackingAuthorization()
+        for _ in 0..<5 {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if UIApplication.shared.applicationState == .active {
+                _ = await ATTrackingManager.requestTrackingAuthorization()
+                return true
+            }
+        }
+        return false
     }
 
     /// Someone who just said no to storage in the EU form should not be asked about tracking right after it.
@@ -133,5 +178,20 @@ final class ConsentManager: ObservableObject {
         case .notDetermined: return "not_determined"
         @unknown default: return "unknown"
         }
+    }
+}
+
+/// Hands a continuation its answer once; a second answer is dropped.
+@MainActor
+private final class OneAnswer<Value> {
+    private var continuation: CheckedContinuation<Value, Never>?
+
+    init(_ continuation: CheckedContinuation<Value, Never>) {
+        self.continuation = continuation
+    }
+
+    func give(_ value: Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }

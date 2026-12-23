@@ -3,19 +3,89 @@ import SpriteKit
 import SwiftUI
 import UIKit
 
-/// What the board saves next to BooProgress.openBoard, so a killed app comes back with the same jars, moves,
-/// undo stack and undo count. Only journey boards are kept.
+/// A board the player left in the middle: jars, moves, undo stack, undo count. A killed app comes back to it.
 struct BooBoardSave: Codable, Equatable {
+    /// The one slot of the first builds. Only read any more.
     static let key = "boosort.board"
     static let historyLimit = 60
 
+    /// Journey: the level. Daily: the day number. All Night Long: the board number.
     var level: Int
+    /// No jars: the next board of an All Night Long run, not dealt yet.
     var state: BooState
     var history: [BooState]
     var undosLeft: Int
     var usedExtraJar: Bool
     /// Finished jar -> family, for the lanterns.
     var lanterns: [Int: Int]
+    // Everything below came with R01. Optional, so older saves still load.
+    var revivesUsed: Int?
+    var savedAt: Date?
+    // All Night Long only.
+    var seed: UInt32?
+    var wax: Int?
+    var score: Int?
+    var families: Int?
+    /// Per move: wax, score, families. Same order as `history`.
+    var steps: [[Int]]?
+    var bestBefore: Int?
+}
+
+/// Half-played boards: the last three journey levels, tonight's Haunt and one All Night Long run (R01 B-012, B-013).
+@MainActor
+enum BooBoardStore {
+    private static let journeyPrefix = "boosort.board.j"
+    private static let journeyLimit = 3
+
+    private static func key(_ mode: GameMode, level: Int) -> String {
+        switch mode {
+        case .journey: return "\(journeyPrefix)\(level)"
+        case .daily: return "boosort.board.daily"
+        case .endless: return "boosort.board.endless"
+        }
+    }
+
+    static func load(_ mode: GameMode, level: Int, services: GameServices) -> BooBoardSave? {
+        if let found = services.save.value(BooBoardSave.self, key: key(mode, level: level)) {
+            // Last night's board does not come back tonight.
+            return mode == .daily && found.level != level ? nil : found
+        }
+        guard mode == .journey, let old = BooProgress.openBoard(level: level, services) else { return nil }
+        if let extra = services.save.value(BooBoardSave.self, key: BooBoardSave.key),
+           extra.level == level, extra.state == old.state {
+            return extra
+        }
+        return BooBoardSave(level: level, state: old.state, history: [], undosLeft: BooRules.freeUndos,
+                            usedExtraJar: false, lanterns: [:])
+    }
+
+    static func save(_ board: BooBoardSave, mode: GameMode, services: GameServices) {
+        let slot = key(mode, level: board.level)
+        let isNew = services.save.data.blobs[slot] == nil
+        services.save.setValue(board, key: slot)
+        if mode == .journey, isNew { dropOldest(services) }
+    }
+
+    static func clear(_ mode: GameMode, level: Int, services: GameServices) {
+        let slot = key(mode, level: level)
+        services.save.update { $0.blobs[slot] = nil }
+        if mode == .journey, BooProgress.openBoard(level: level, services) != nil {
+            BooProgress.clearOpenBoard(services)
+        }
+    }
+
+    private static func dropOldest(_ services: GameServices) {
+        let slots: [String] = services.save.data.blobs.keys.filter { $0.hasPrefix(journeyPrefix) }
+        guard slots.count > journeyLimit else { return }
+        let dated: [(slot: String, date: Date)] = slots.map { slot in
+            let board = services.save.value(BooBoardSave.self, key: slot)
+            return (slot: slot, date: board?.savedAt ?? Date.distantPast)
+        }
+        let old = dated.sorted { $0.date < $1.date }.prefix(slots.count - journeyLimit)
+        services.save.update { data in
+            for item in old { data.blobs[item.slot] = nil }
+        }
+    }
 }
 
 /// Connects the board with the play screen: sounds, haptics, boosters, win, stuck, revive, save, tutorial, header.
@@ -30,7 +100,9 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     /// A short line over the board (why a move was refused, "Nothing to undo" ...). Cleared after 1.5 s.
     @Published private(set) var toast: String?
     /// The board cannot be won any more: offer to take this many moves back for free.
-    @Published private(set) var stuckOffer: Int?
+    private(set) var stuckOffer: Int? {
+        didSet { BooPlayHUD.shared.stuckOffer = stuckOffer }
+    }
     /// Set when a booster ran out; the view opens "Need more?" ("hints", "jars" or "undo").
     @Published var needMore: String?
     /// Endless only: wax left on the candle, score, board number.
@@ -55,9 +127,16 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     /// Endless only: what each move changed, so an undo gives exactly that back.
     private var steps: [(wax: Int, score: Int, families: Int)] = []
     private var toastToken = 0
+    /// Endless: the seed of the run. A run that comes back keeps the one it was started with.
+    private var runSeed: UInt32
+    private var didLookForRun = false
+    private var savedRun: BooBoardSave?
+    /// The best score before this run, so "New best!" is right although the best score is saved early.
+    private var bestBefore = 0
 
     init(session: PlaySession) {
         self.session = session
+        runSeed = session.seed
         boardNumber = max(1, session.mode == .endless ? session.level : 1)
     }
 
@@ -68,6 +147,9 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         guard scene == nil, !isLoading, size.width > 40, size.height > 80 else { return }
         self.services = services
         BooPlayHUD.shared.supportsTakeBack = true
+        BooPlayHUD.shared.onStuckAnswer = { [weak self] takesBack in
+            if takesBack { self?.acceptStuckOffer() } else { self?.dismissStuckOffer() }
+        }
         load(size: size)
     }
 
@@ -80,9 +162,10 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             show(BooLibrary.shared.level(number: session.level), size: size)
             return
         }
+        lookForRun()
         isLoading = true
         let isDaily = session.mode == .daily
-        let seed = session.seed
+        let seed = runSeed
         let number = boardNumber
         Task { @MainActor [weak self] in
             let level = await Task.detached(priority: .userInitiated) { () -> BooLevel? in
@@ -94,6 +177,23 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         }
     }
 
+    /// All Night Long: go on with the run that was open when the app was closed.
+    private func lookForRun() {
+        guard isEndless, !didLookForRun, let services = services else { return }
+        didLookForRun = true
+        bestBefore = BooProgress.endlessBest(services)
+        guard let run = BooBoardStore.load(.endless, level: 1, services: services), let seed = run.seed else { return }
+        savedRun = run
+        runSeed = seed
+        boardNumber = max(1, run.level)
+        undosLeft = run.undosLeft
+        wax = run.wax ?? wax
+        score = run.score ?? 0
+        familiesInRun = run.families ?? 0
+        bestBefore = run.bestBefore ?? bestBefore
+        session.restore(revivesUsed: run.revivesUsed ?? 0)
+    }
+
     private func show(_ made: BooLevel?, size: CGSize) {
         guard let services = services, let level = made else {
             showToast(BooPlayCopy.text("board.error", "This board could not be loaded."))
@@ -101,26 +201,25 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         }
         self.level = level
         let progress = BooProgress.load(services)
-        var restored: BooState?
-        var history: [BooState] = []
-        var lanterns: [Int: Int] = [:]
-        undosLeft = BooRules.freeUndos
-        usedExtraJar = false
-        if session.mode == .journey, let open = BooProgress.openBoard(level: session.level, services) {
-            restored = open.state
-            if let extra = services.save.value(BooBoardSave.self, key: BooBoardSave.key),
-               extra.level == session.level, extra.state == open.state {
-                history = extra.history
-                undosLeft = extra.undosLeft
-                usedExtraJar = extra.usedExtraJar
-                lanterns = extra.lanterns
-            }
+        var saved: BooBoardSave? = isEndless
+            ? savedRun : BooBoardStore.load(session.mode, level: session.level, services: services)
+        savedRun = nil
+        // The next board of a run was not dealt yet, or (saves of the first builds) the board was won already.
+        if let found = saved, BooEngine.isWin(found.state) { saved = nil }
+        let restored: BooState? = saved?.state
+        let history: [BooState] = saved?.history ?? []
+        let lanterns: [Int: Int] = saved?.lanterns ?? [:]
+        usedExtraJar = saved?.usedExtraJar ?? false
+        // All Night Long: 3 undos for the whole run, so a new board does not fill them up (R01 B-010).
+        if !isEndless {
+            undosLeft = saved?.undosLeft ?? BooRules.freeUndos
+            session.restore(revivesUsed: saved?.revivesUsed ?? 0)
         }
         let styles = ["classic", "honey", "rose", "mint", "silver", "gold", "opal"]
         let style = styles.contains(progress.jarStyle) ? progress.jarStyle : "classic"
         let scene = BooBoardScene(
             size: size, level: level, restored: restored, history: history, lanterns: lanterns,
-            jarStyle: style, room: BooRules.room(level: session.level, mode: session.mode))
+            jarStyle: style, room: BooRules.room(level: isEndless ? boardNumber : session.level, mode: session.mode))
         scene.isCalm = progress.lessMotion || UIAccessibility.isReduceMotionEnabled
         scene.showsHelper = progress.showsShapeHelper
         scene.output = self
@@ -128,7 +227,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         familiesOnBoard = max(1, level.families.count)
         freedOnBoard = scene.state.freed.count
         counted = Set(scene.state.freed)
-        steps = []
+        steps = (saved?.steps ?? []).filter { $0.count == 3 }.map { (wax: $0[0], score: $0[1], families: $0[2]) }
         coachStep = BooCoach.isGuided(level: session.level, mode: session.mode) && restored == nil ? 0 : 99
         applyCoach(scene)
         self.scene = scene
@@ -137,9 +236,23 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         Task { @MainActor [weak self] in self?.publishHUD() }
         services.haptics.prepare()
         services.feel(.candle)
+        if restored != nil { judgeRestored(scene) }
         #if DEBUG
         if BooShot.has("-autoplay") { autoplay(scene) }
         #endif
+    }
+
+    /// R01 B-009: a board that was left stuck, or with the candle out, comes back to its panel with all its offers.
+    private func judgeRestored(_ scene: BooBoardScene) {
+        let isCandleOut = isEndless && wax <= 0
+        guard isCandleOut || BooEngine.isStuck(scene.state) else { return }
+        if isCandleOut { scene.stopPlay() }
+        let state = scene.state
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self = self, self.scene === scene, scene.state == state else { return }
+            self.session.reportFail(score: self.score)
+        }
     }
 
     #if DEBUG
@@ -168,6 +281,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             hud.wax = wax
             hud.boardNumber = boardNumber
             hud.familiesFreed = familiesInRun
+            hud.bestBefore = bestBefore
         }
         revision += 1
     }
@@ -189,6 +303,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         toastToken += 1
         let token = toastToken
         toast = text
+        UIAccessibility.post(notification: .announcement, argument: text)
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard let self = self, self.toastToken == token else { return }
@@ -199,7 +314,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     // MARK: Boosters
 
     func undo() {
-        guard let scene = scene, !isCoaching else { return }
+        // Not after the end: the candle is out, or the level is won (R01 B-051).
+        guard let scene = scene, !isCoaching, !scene.isOver else { return }
         guard !scene.history.isEmpty else {
             showToast(L("toast.undo"))
             return
@@ -208,7 +324,10 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             needMore = "undo"
             return
         }
-        if takeBackOne() { undosLeft -= 1 }
+        if takeBackOne() {
+            undosLeft -= 1
+            services?.analytics.log(.custom(name: "undo", params: ["level": String(session.level)]))
+        }
         saveOpenBoard()
     }
 
@@ -253,7 +372,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     /// Hint: the first move of a way to win (solver off the main thread). Nothing is spent when there is no way;
     /// then the board offers to take back exactly as many moves as needed, for free.
     func hint() {
-        guard let scene = scene, let services = services, !isThinking, !scene.isOver, !isCoaching else { return }
+        guard let scene = scene, let services = services, !isThinking, !scene.isOver, !isCoaching,
+              !scene.hasHint else { return }
         isThinking = true
         let state = scene.state
         let history = scene.history
@@ -275,6 +395,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
                     return
                 }
                 current.showHint(move)
+                UIAccessibility.post(notification: .announcement, argument: L(
+                    "a11y.hint", ["a": String(move.from + 1), "b": String(move.to + 1)]))
             } else {
                 let back = await Task.detached(priority: .userInitiated) {
                     BooEngine.stepsBackToWinnable(history: history)
@@ -325,10 +447,12 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             scene.resumePlay()
             if BooEngine.isStuck(scene.state) { scene.addJar() }
             publishHUD()
+            saveOpenBoard()
             return
         }
         scene.addJar()
         scene.resumePlay()
+        saveOpenBoard()
         let state = scene.state
         let history = scene.history
         isThinking = true
@@ -350,21 +474,34 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         session.resume()
     }
 
-    /// Writes the open journey board (after every move, and when the app goes to the background).
+    /// Writes the open board (after every move, and when the app goes to the background). An untouched board is not
+    /// kept, a won board is cleared by boardDidWin, and nothing is written once the result is booked.
     func saveOpenBoard() {
-        guard session.mode == .journey, let services = services, let scene = scene else { return }
-        let keep = !scene.isOver && scene.state.moves > 0
+        guard !session.isClosed, let services = services, let scene = scene else { return }
         let state = scene.state
-        let level = session.level
-        BooProgress.update(services) { progress in
-            progress.openBoard = keep ? BooProgress.OpenBoard(level: level, state: state) : nil
+        guard !BooEngine.isWin(state) else { return }
+        let isUsed = state.moves > 0 || usedExtraJar || undosLeft != BooRules.freeUndos || session.revivesUsed > 0
+            || (isEndless && boardNumber > 1)
+        guard isUsed else { return }
+        write(state: state, history: Array(scene.history.suffix(BooBoardSave.historyLimit)),
+              lanterns: scene.lanternColors, services: services)
+    }
+
+    private func write(state: BooState, history: [BooState], lanterns: [Int: Int], services: GameServices) {
+        var save = BooBoardSave(
+            level: isEndless ? boardNumber : session.level, state: state, history: history,
+            undosLeft: undosLeft, usedExtraJar: usedExtraJar, lanterns: lanterns)
+        save.revivesUsed = session.revivesUsed
+        save.savedAt = Date()
+        if isEndless {
+            save.seed = runSeed
+            save.wax = wax
+            save.score = score
+            save.families = familiesInRun
+            save.steps = steps.suffix(BooBoardSave.historyLimit).map { [$0.wax, $0.score, $0.families] }
+            save.bestBefore = bestBefore
         }
-        if keep {
-            let save = BooBoardSave(
-                level: level, state: state, history: Array(scene.history.suffix(BooBoardSave.historyLimit)),
-                undosLeft: undosLeft, usedExtraJar: usedExtraJar, lanterns: scene.lanternColors)
-            services.save.setValue(save, key: BooBoardSave.key)
-        }
+        BooBoardStore.save(save, mode: session.mode, services: services)
     }
 
     // MARK: BooBoardDelegate
@@ -378,7 +515,13 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         advanceCoach()
         guard let scene = scene else { return }
         moves = scene.state.moves
-        freedOnBoard = scene.state.freed.count
+        for event in events {
+            // Counted at the move, so a player who leaves before the big ghost has landed keeps it (R01-08).
+            if case .free(_, let color) = event, !counted.contains(color), let services = services {
+                counted.insert(color)
+                BooProgress.recordFree(family: color, services: services)
+            }
+        }
         if isEndless {
             let waxBefore = wax
             let scoreBefore = score
@@ -407,38 +550,45 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     }
 
     func boardDidFree(color: Int, freed: Int, families: Int) {
-        guard let services = services, let family = GhostFamily(rawValue: color) else { return }
-        if !counted.contains(color) {
-            counted.insert(color)
-            BooProgress.recordFree(family: color, services: services)
-        }
+        guard let family = GhostFamily(rawValue: color) else { return }
+        // The room gets brighter when the ghost arrives, not at the move (R01 B-055).
+        freedOnBoard = freed
+        publishHUD()
         UIAccessibility.post(notification: .announcement, argument: L("free.toast", ["name": L("ghost.\(family.id)")]))
-        revision += 1
     }
 
-    func boardDidWin(moves: Int) {
+    func boardDidWin(moves: Int, landing: TimeInterval) {
         guard let level = level, let services = services else { return }
         UIAccessibility.post(notification: .announcement, argument: L("win.title"))
         if isEndless {
+            // Score and wax count at once, and the next board is noted: closing the app now loses nothing.
             score += 25 * boardNumber
-            boardNumber += 1
             wax = min(BooRules.waxMax, wax + BooRules.waxPerBoard)
-            usedExtraJar = false
             publishHUD()
-            scene?.popWord(L("win.perfect").replacingOccurrences(of: "Perfect", with: "Boo-m"))
+            boardNumber += 1
+            usedExtraJar = false
+            steps = []
+            write(state: BooState(jars: []), history: [], lanterns: [:], services: services)
             let size = scene?.size ?? .zero
+            let cleared = scene
             Task { @MainActor [weak self] in
+                // The last big ghost needs 1.67 s to reach the counter.
+                try? await Task.sleep(nanoseconds: UInt64((landing + 1.75) * 1_000_000_000))
+                guard let self = self, self.scene === cleared else { return }
+                self.publishHUD()
+                services.feel(.win)
+                BooPlayHUD.shared.confetti += 1
+                cleared?.popWord(L("win.perfect").replacingOccurrences(of: "Perfect", with: "Boo-m"))
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                guard let self = self else { return }
+                guard self.scene === cleared else { return }
                 self.scene = nil
                 self.load(size: size)
             }
             return
         }
-        if session.mode == .journey {
-            BooProgress.clearOpenBoard(services)
-        }
-        session.reportWin(stars: BooEngine.stars(moves: moves, best: level.best))
+        session.isClosed = true
+        BooBoardStore.clear(session.mode, level: session.level, services: services)
+        session.reportWin(stars: BooEngine.stars(moves: moves, best: level.best), landing: landing)
     }
 
     func boardIsStuck() {
@@ -477,11 +627,14 @@ struct BooBoardView: View {
     @ObservedObject private var session: PlaySession
     @StateObject private var model: BooBoardModel
     private let isPaused: Bool
+    /// Free space between the lowest shelf and the boosters for the tutorial bubble (R01 B-023, B-043).
+    private let coachRoom: CGFloat
 
-    init(session: PlaySession, isPaused: Bool) {
+    init(session: PlaySession, isPaused: Bool, coachRoom: CGFloat = 0) {
         _session = ObservedObject(wrappedValue: session)
         _model = StateObject(wrappedValue: BooBoardModel(session: session))
         self.isPaused = isPaused
+        self.coachRoom = coachRoom
     }
 
     var body: some View {
@@ -521,15 +674,11 @@ struct BooBoardView: View {
                 #endif
                 .onChange(of: geometry.size) { _, size in model.start(services: services, size: size) }
             }
+            if coachRoom > 0 {
+                Color.clear.frame(height: coachRoom)
+            }
             boosterBar
         }
-        .overlay {
-            if let back = model.stuckOffer {
-                BooStuckOffer(count: back, onBack: { model.acceptStuckOffer() }, onClose: { model.dismissStuckOffer() })
-                    .transition(.opacity)
-            }
-        }
-        .animation(.spring(response: 0.36, dampingFraction: 0.8), value: model.stuckOffer)
         .onChange(of: session.revives) { _, _ in model.revive() }
         .onChange(of: model.needMore) { _, what in
             guard let what = what else { return }
@@ -577,8 +726,8 @@ struct BooBoardView: View {
                     .accessibilitySortPriority(Double(rects.count - j))
             }
         }
+        // Drawn again after every change (model.revision), but the elements stay, so VoiceOver keeps its place.
         .frame(width: size.width, height: size.height)
-        .id(model.revision)
     }
 
     // MARK: Boosters (92 pt: buttons start 11 pt down, 14 pt stay free above the banner)
@@ -731,6 +880,7 @@ struct BooBoardToast: View {
 }
 
 /// hint() of main.js when no way is left: "No way out from here. Take back {n} moves?" with a worried Dot.
+/// The play screen shows it over everything, like every other panel (R01 B-032).
 struct BooStuckOffer: View {
     @Environment(\.theme) private var theme
     let count: Int
@@ -738,49 +888,21 @@ struct BooStuckOffer: View {
     let onClose: () -> Void
 
     var body: some View {
-        ZStack {
-            Color(red: 10 / 255, green: 3 / 255, blue: 32 / 255).opacity(0.68)
-                .ignoresSafeArea()
-                .onTapGesture(perform: onClose)
-            VStack(spacing: 14) {
-                Text(L("play.hint"))
-                    .font(theme.font(.display, size: 25))
-                    .foregroundStyle(theme.color(.text))
+        BPPanelFrame(title: L("play.hint"), onClose: onClose) {
+            ZStack {
+                BPHalo(color: Color(red: 0.47, green: 0.59, blue: 1), size: 240)
                 Image("ghost_dot_free_worried")
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 120)
-                    .accessibilityHidden(true)
-                Text(count == 1 ? L("hint.stuck1") : L("hint.stuck", n: count))
-                    .font(theme.font(.body, size: 17))
-                    .foregroundStyle(theme.color(.text))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: onBack) {
-                    Text(L("hint.back")).padding(.horizontal, 8)
-                }
-                .buttonStyle(GlossyButtonStyle(theme: theme, height: 58))
+                    .frame(height: 124)
             }
-            .padding(22)
-            .frame(maxWidth: 340)
-            .background(
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(red: 106 / 255, green: 71 / 255, blue: 216 / 255),
-                                                  Color(red: 45 / 255, green: 25 / 255, blue: 116 / 255)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous)
-                        .stroke(Color(red: 154 / 255, green: 124 / 255, blue: 247 / 255), lineWidth: 3))
-            )
-            .overlay(alignment: .topTrailing) {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 17, weight: .heavy))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(Text(L("btn.close")))
-            }
-            .padding(.horizontal, 20)
+            .frame(height: 150)
+            .accessibilityHidden(true)
+            BPPanelText(text: count == 1 ? L("hint.stuck1") : L("hint.stuck", n: count))
+                .padding(.top, 8)
+                .padding(.bottom, 18)
+            Button(action: onBack) { Text(count == 1 ? L("hint.back1") : L("hint.back")) }
+                .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 62))
         }
     }
 }
@@ -814,6 +936,7 @@ struct BooTwistDemoView: View {
 
 private struct BooTwistDemoScene: View {
     @StateObject private var holder = BooDemoHolder()
+    @Environment(\.booIsCalm) private var isCalm
     let twist: String
     let room: String
     let size: CGSize
@@ -830,7 +953,7 @@ private struct BooTwistDemoScene: View {
             guard holder.scene == nil, size.width > 40, size.height > 80 else { return }
             let scene = BooBoardScene(size: size, level: BooTwistDemoView.level(for: twist), restored: nil,
                                       jarStyle: "classic", room: room, demo: true)
-            scene.isCalm = UIAccessibility.isReduceMotionEnabled
+            scene.isCalm = isCalm
             holder.scene = scene
         }
     }

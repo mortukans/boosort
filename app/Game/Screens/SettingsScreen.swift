@@ -173,7 +173,9 @@ private struct BooSettingsBody: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(action == nil)
+        // Not `.disabled`: that made "Language" look switched off (R01 B-074).
+        .allowsHitTesting(action != nil)
+        .accessibilityRemoveTraits(action == nil ? .isButton : [])
     }
 
     // MARK: Bindings
@@ -232,6 +234,7 @@ private struct BooSettingsBody: View {
 
     private func restore() async {
         let found = await store.restore()
+        if !found, store.wasRestoreCancelled { return }
         toast.show(found ? L("toast.restored") : LMoney("shop.restore.none"))
     }
 

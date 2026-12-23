@@ -10,7 +10,8 @@ protocol BooBoardDelegate: AnyObject {
     func boardDidMove(_ move: BooMove, events: [BooEvent], landing: TimeInterval)
     /// The big ghost of a family reached the counter row.
     func boardDidFree(color: Int, freed: Int, families: Int)
-    func boardDidWin(moves: Int)
+    /// The winning move was made. `landing`: seconds until its last ghost has landed.
+    func boardDidWin(moves: Int, landing: TimeInterval)
     func boardIsStuck()
     func boardRefused(_ reason: BooBoardScene.Refusal)
     func boardFeel(_ event: BooFeel)
@@ -386,12 +387,13 @@ final class BooBoardScene: SKScene {
 
     /// tap() of board.js. Public so VoiceOver actions and UI tests can use it.
     func tap(_ jar: Int?) {
-        guard let j = jar, !isOver, state.jars.indices.contains(j) else {
-            if selected != nil { putDown(quiet: false) }
+        // Level 1: also a tap beside the jars does nothing, or the ghosts go down and the guide is stuck (R01 B-004).
+        if let guide = guidedJar, guide != jar, !isOver {
+            if jars.indices.contains(guide) { jars[guide].pulse() }
             return
         }
-        if let guide = guidedJar, guide != j {
-            if jars.indices.contains(guide) { jars[guide].pulse() }
+        guard let j = jar, !isOver, state.jars.indices.contains(j) else {
+            if selected != nil { putDown(quiet: false) }
             return
         }
         let target = state.jars[j]
@@ -447,6 +449,8 @@ final class BooBoardScene: SKScene {
             let index = n - 1 - k
             let ghost = row[index]
             if ghost.isFlying { continue }
+            // A shy swap that is cut short here left the ghost narrow (R01 B-052).
+            ghost.stretch(x: 1, y: 1)
             let rest = layout.ghostPosition(jar: jar, index: index)
             if k == 0 {
                 let hover = layout.mouth(jar).y - w * 0.02
@@ -814,6 +818,8 @@ final class BooBoardScene: SKScene {
                     ghost.leavesTrail = false
                     self?.removeFlyer(ghost)
                     ghost.setPose(.stack)
+                    // Woke up in this same move: show who it is before it melts (R01 B-053).
+                    ghost.wakeUp()
                     ghost.zPosition = 33
                     ghost.setGlow(.none)
                     ghost.show("happy", for: 1.2)
@@ -1077,11 +1083,9 @@ final class BooBoardScene: SKScene {
         if BooEngine.isWin(state) {
             isOver = true
             putDown(quiet: true)
-            let moves = state.moves
-            // The last big ghost needs 1.67 s to reach the counter. Then the ad slot, then the win screen.
-            run(.sequence([.wait(forDuration: landing + 1.75), .run { [weak self] in
-                self?.output?.boardDidWin(moves: moves)
-            }]), withKey: "judge")
+            // R01 B-002: told at once, not from a scene action that a pause can stop. The play screen waits for the last
+            // big ghost (it needs 1.67 s to the counter) before it celebrates.
+            output?.boardDidWin(moves: state.moves, landing: landing)
             return
         }
         guard BooEngine.isStuck(state) else { return }
@@ -1304,6 +1308,9 @@ final class BooBoardScene: SKScene {
         for dot in hintDots { dot.isHidden = move.from == move.to }
         hintHand.isHidden = false
     }
+
+    /// A hint is on the board: another tap must not use up a second one (R01 B-021).
+    var hasHint: Bool { return hintMove != nil }
 
     func clearHint() {
         hintMove = nil

@@ -26,6 +26,14 @@ final class BooPlayHUD: ObservableObject {
     @Published var coachStep: Int = 0
     /// The room shade fades from 1 to 0.4 as families go free.
     @Published var shade: Double = 1
+    /// Endless: the best score before this run.
+    @Published var bestBefore: Int?
+    /// No way out from here: offer to take this many moves back. The board sets it, the play screen shows it.
+    @Published var stuckOffer: Int?
+    /// Goes up when confetti should fall.
+    @Published var confetti = 0
+    /// The answer to `stuckOffer`: true = take the moves back. Set by the board.
+    var onStuckAnswer: ((Bool) -> Void)?
     /// The board sets this to true once it listens to `.booTakeBackOneMove`. The fail panel shows its X only then.
     var supportsTakeBack = false
 
@@ -35,6 +43,9 @@ final class BooPlayHUD: ObservableObject {
         boardNumber = nil
         wax = nil
         familiesFreed = nil
+        bestBefore = nil
+        stuckOffer = nil
+        confetti = 0
         coachStep = 0
         shade = 1
     }
@@ -86,6 +97,8 @@ struct BooOverInfo: Equatable {
     var best: Int
     var isNewBest: Bool
     var families: Int
+    /// The run ended on a stuck board with wax left, not because the candle burnt down.
+    var isJammed = false
 }
 
 enum BooPlayOverlay: Equatable {
@@ -148,10 +161,11 @@ struct BooPlayScreen: View {
 
     /// Restart and "Try again": the same level from the start (endless: a new run).
     private func restart() {
-        if session.mode == .journey {
-            // Without this the board would restore the half-played board it saved for this level.
-            BooProgress.clearOpenBoard(services)
-        }
+        // Without this the board would restore the half-played board it saved for this level.
+        session.isClosed = true
+        BooBoardStore.clear(session.mode, level: session.level, services: services)
+        services.analytics.log(.custom(
+            name: "restart", params: ["mode": session.mode.rawValue, "level": String(session.level)]))
         session = BooPlayScreen.makeSession(BooPlayRequest(mode: session.mode, level: session.level))
     }
 
@@ -182,6 +196,10 @@ struct BooPlayRun: View {
     @State private var didBegin = false
     @State private var endlessRecorded = false
     @State private var level: BooLevel?
+    /// From the win until its panel: an ad that opens then has a plain dark screen behind it, not the old board.
+    @State private var isEnding = false
+    /// The pass screen that opens by itself a moment after the result.
+    @State private var passTask: Task<Void, Never>?
 
     @MainActor
     init(
@@ -213,6 +231,24 @@ struct BooPlayRun: View {
     /// The 380 ms after opening only block touches (allowsHitTesting below): the jars drop in during that time.
     private var isBoardPaused: Bool {
         return overlay != .none || director.isShowingAd || scenePhase != .active || nav.sheet != nil
+            || hud.stuckOffer != nil
+    }
+
+    /// No panel and no sheet over the board. Only then the banner is live and VoiceOver reads the board.
+    private var isBoardFree: Bool {
+        return overlay == .none && nav.sheet == nil && hud.stuckOffer == nil
+    }
+
+    /// Room for the tutorial bubble, so it does not lie on the ghosts.
+    private var coachRoom: CGFloat {
+        guard session.mode == .journey, session.level <= 3 else { return 0 }
+        if session.level == 3 { return 60 }
+        return BooPhone.isShort ? 84 : 0
+    }
+
+    private var room: String {
+        let number = session.mode == .endless ? hud.boardNumber ?? session.level : session.level
+        return BooRules.room(level: number, mode: session.mode)
     }
 
     private var isWinShown: Bool {
@@ -230,14 +266,20 @@ struct BooPlayRun: View {
                     if session.mode == .endless {
                         waxRow
                     }
-                    BooBoardView(session: session, isPaused: isBoardPaused)
+                    BooBoardView(session: session, isPaused: isBoardPaused, coachRoom: coachRoom)
                         .environmentObject(services.economy)
                         .environmentObject(services.store)
-                        .allowsHitTesting(!isGuarding && overlay == .none)
+                        .allowsHitTesting(!isGuarding && overlay == .none && session.report == nil)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     BannerSlot(level: session.journeyLevel, width: geometry.size.width, height: reserved)
                         .environmentObject(director)
+                        // R01-07: no live ad beside an open panel.
+                        .opacity(isBoardFree ? 1 : 0)
+                        .allowsHitTesting(isBoardFree)
                 }
+                // The board does not grow with the iOS text size (SCREENS.md).
+                .dynamicTypeSize(.large)
+                .accessibilityHidden(!isBoardFree)
 
                 // Tutorial bubbles (levels 1–3), between the lowest shelf and the boosters (92 pt + banner).
                 if session.mode == .journey, session.level <= 3, overlay == .none {
@@ -251,11 +293,32 @@ struct BooPlayRun: View {
                     .allowsHitTesting(false)
                 }
 
+                if let back = hud.stuckOffer, overlay == .none {
+                    ShellArt.scrim
+                        .ignoresSafeArea()
+                        .onTapGesture { hud.onStuckAnswer?(false) }
+                        .transition(.opacity)
+                    BooStuckOffer(
+                        count: back,
+                        onBack: { tap { hud.onStuckAnswer?(true) } },
+                        onClose: { tap { hud.onStuckAnswer?(false) } }
+                    )
+                    .accessibilityAddTraits(.isModal)
+                    .transition(.scale(scale: 0.86).combined(with: .opacity))
+                    .zIndex(2)
+                }
+
+                if isEnding && director.isShowingAd {
+                    ShellArt.night.ignoresSafeArea()
+                        .zIndex(1)
+                }
+
                 if overlay != .none {
                     Color(red: 10 / 255, green: 3 / 255, blue: 32 / 255).opacity(0.68)
                         .ignoresSafeArea()
                         .transition(.opacity)
                     panel
+                        .accessibilityAddTraits(.isModal)
                         .transition(.scale(scale: 0.86).combined(with: .opacity))
                         .zIndex(2)
                 }
@@ -264,7 +327,7 @@ struct BooPlayRun: View {
                     VStack {
                         HStack {
                             BPIconButton(systemName: nil, imageName: "icon_house", label: L("btn.home")) {
-                                tap { nav.go(.home) }
+                                tap { leaveWin { nav.go(.home) } }
                             }
                             .disabled(isBusy)
                             Spacer()
@@ -275,14 +338,21 @@ struct BooPlayRun: View {
                     .padding(.top, 2)
                     .zIndex(3)
                 }
+
+                if hud.confetti > 0 {
+                    BooConfetti()
+                        .id(hud.confetti)
+                        .zIndex(4)
+                }
             }
             .animation(.spring(response: 0.36, dampingFraction: 0.8), value: overlay)
+            .animation(.spring(response: 0.36, dampingFraction: 0.8), value: hud.stuckOffer)
             .onAppear {
                 if geometry.size.width > 0 { bannerHeight = reserved }
             }
         }
         .background {
-            Image("bg_\(BooRules.room(level: session.level, mode: session.mode))")
+            Image("bg_\(room)")
                 .resizable()
                 .scaledToFill()
                 .overlay {
@@ -308,10 +378,12 @@ struct BooPlayRun: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background, overlay == .none, session.report == nil {
-                overlay = .pause
+            if phase == .background {
+                saveEndlessBest()
+                if overlay == .none, session.report == nil { overlay = .pause }
             }
         }
+        .onDisappear(perform: saveEndlessBest)
     }
 
     private var isOverShown: Bool {
@@ -438,9 +510,9 @@ struct BooPlayRun: View {
                 didDouble: didDouble,
                 isBusy: isBusy,
                 note: note,
-                onNext: { tap { goNext(info) } },
+                onNext: { tap { leaveWin { goNext(info) } } },
                 onDouble: { Task { await doubleCoins(info.coins) } },
-                onHome: { tap { nav.go(.home) } }
+                onHome: { tap { leaveWin { nav.go(.home) } } }
             )
         case .reminder(let info):
             BooReminderPanel(
@@ -461,7 +533,7 @@ struct BooPlayRun: View {
         case .fail:
             BooFailPanel(
                 families: failFamilies,
-                canRevive: session.revives == 0,
+                canRevive: session.revivesUsed == 0,
                 showsVideo: services.config.values.ads.rewardedEnabled,
                 reviveCoins: BooRules.reviveCoins,
                 canTakeBack: hud.supportsTakeBack,
@@ -475,7 +547,7 @@ struct BooPlayRun: View {
         case .over(let info):
             BooEndlessOverPanel(
                 info: info,
-                canContinue: director.canOfferEndlessContinue(usedThisRun: session.revives)
+                canContinue: director.canOfferEndlessContinue(usedThisRun: session.revivesUsed)
                     && services.config.values.ads.rewardedEnabled,
                 isBusy: isBusy,
                 note: note,
@@ -583,9 +655,11 @@ struct BooPlayRun: View {
             if session.mode == .endless {
                 await showEndlessOver(score: score)
             } else {
-                if session.revives == 0, services.config.values.ads.rewardedEnabled {
+                if session.revivesUsed == 0, services.config.values.ads.rewardedEnabled {
                     services.analytics.log(.rewardedOffered(placement: RewardedPlacement.revive.rawValue))
                 }
+                services.analytics.log(.custom(
+                    name: "level_stuck", params: ["mode": session.mode.rawValue, "level": String(session.level)]))
                 note = nil
                 overlay = .fail
                 services.audio.play(.popup)
@@ -594,15 +668,22 @@ struct BooPlayRun: View {
     }
 
     private func finishWin(stars: Int) async {
-        services.audio.play(.win)
-        services.haptics.success()
+        // R01 B-002: booked and written first. The report comes with the winning move itself.
+        isEnding = true
         services.analytics.log(.levelWon(
             mode: session.mode.rawValue, level: session.level, stars: stars, seconds: session.secondsPlayed))
         let info = recordWin(stars: stars)
+        services.save.flush()
+        services.analytics.log(.custom(name: "level_win_details", params: [
+            "level": String(session.level), "moves": String(info.moves ?? 0), "best": String(info.best ?? 0),
+            "revives": String(session.revivesUsed)]))
 
-        // Celebration first (1.75 s), then consent / the ad if the rules allow one, then the panel with the buttons.
-        try? await Task.sleep(nanoseconds: 1_750_000_000)
-        guard session.report != nil else { return }
+        // The last ghosts land, the big ghost flies to the counter (1.67 s), sound and confetti, then the ad if the
+        // rules allow one, then the panel with the buttons. Pause and Restart are off from the winning move on.
+        try? await Task.sleep(nanoseconds: UInt64((session.landing + 1.35) * 1_000_000_000))
+        services.feel(.win)
+        hud.confetti += 1
+        try? await Task.sleep(nanoseconds: 550_000_000)
         let adBreak = await services.adBreakAfterWin(level: session.journeyLevel)
         let sawAd = adBreak.adWasShown
 
@@ -612,10 +693,15 @@ struct BooPlayRun: View {
         } else {
             overlay = .win(info)
         }
+        isEnding = false
         services.audio.play(.popup)
         if adBreak.opensPass {
-            // Over the win panel, so closing the pass lands back on the panel with all its buttons.
-            nav.show(.pass(from: "auto"))
+            // R01-06: the player sees the stars first. Over the win panel, so closing the pass lands back on it.
+            passTask = Task {
+                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                guard !Task.isCancelled, isWinShown, !isBusy, nav.sheet == nil else { return }
+                nav.show(.pass(from: "auto"))
+            }
         } else {
             askForReviewIfRight(stars: stars, sawAd: sawAd)
         }
@@ -655,7 +741,9 @@ struct BooPlayRun: View {
                 info.roomProgress = BooRules.roomProgress(highestWon: highest)
             }
         case .daily:
-            let result = BooProgress.recordDailyWin(services: services)
+            // The night of the board, not of the clock: a Haunt won after midnight counts for its own night (R01 B-029).
+            let night = BooMeta.dailyDate(dayNumber: session.level)
+            let result = BooProgress.recordDailyWin(services: services, now: night)
             info.coins = result.coins
             info.streak = result.streak
             services.notifications.reschedule()
@@ -667,12 +755,26 @@ struct BooPlayRun: View {
 
     // MARK: Win buttons
 
+    /// From the win panel. The consent questions come here, after the player has seen the result (R01-05). At most
+    /// about 10 seconds without a connection, and then not again for two minutes.
+    private func leaveWin(_ next: @escaping () -> Void) {
+        guard !isBusy else { return }
+        isBusy = true
+        passTask?.cancel()
+        Task {
+            await services.askConsentIfDue(currentLevel: session.journeyLevel)
+            isBusy = false
+            next()
+        }
+    }
+
     private func goNext(_ info: BooWinInfo) {
         guard !isBusy else { return }
         if info.isDaily || info.nextGoesHome {
             nav.go(.home)
         } else if session.level >= 300 {
-            nav.go(.endless)
+            // Not on top of the level: Back would open level 300 again (R01 B-019).
+            nav.replace(with: .endless)
         } else {
             nav.replace(with: .play(BooPlayRequest(mode: .journey, level: session.level + 1)))
         }
@@ -698,7 +800,7 @@ struct BooPlayRun: View {
     // MARK: Fail buttons
 
     private func reviveWithVideo() async {
-        guard !isBusy, session.revives == 0 else { return }
+        guard !isBusy, session.revivesUsed == 0 else { return }
         isBusy = true
         defer { isBusy = false }
         switch await services.watchRewarded(.revive) {
@@ -712,7 +814,7 @@ struct BooPlayRun: View {
     }
 
     private func reviveWithCoins() {
-        guard !isBusy, session.revives == 0 else { return }
+        guard !isBusy, session.revivesUsed == 0 else { return }
         if economy.spendCoins(BooRules.reviveCoins, item: "revive") {
             revived()
         } else {
@@ -735,13 +837,16 @@ struct BooPlayRun: View {
         NotificationCenter.default.post(name: .booTakeBackOneMove, object: session)
     }
 
-    /// "Try again" after a fail that was not revived: interstitial by the same rules, then the level starts again.
+    /// "Try again": interstitial by the same rules, then the level starts again. Never an ad on a level that was
+    /// revived (MONETIZATION.md 2, GAME-DESIGN.md 13).
     private func tryAgain() async {
         guard !isBusy else { return }
         isBusy = true
         services.analytics.log(.levelFailed(
             mode: session.mode.rawValue, level: session.level, seconds: session.secondsPlayed))
-        await services.adBreakBeforeRetry(level: session.journeyLevel)
+        if session.revivesUsed == 0 {
+            await services.adBreakBeforeRetry(level: session.journeyLevel)
+        }
         isBusy = false
         restart()
     }
@@ -749,14 +854,17 @@ struct BooPlayRun: View {
     // MARK: Endless
 
     private func showEndlessOver(score: Int) async {
-        let best = BooProgress.endlessBest(services)
+        let best = hud.bestBefore ?? BooProgress.endlessBest(services)
+        // Saved before the panel is drawn, as in the prototype. The run itself counts when the player leaves.
+        BooProgress.raiseEndlessBest(score, services: services)
         let info = BooOverInfo(
             score: score,
             best: max(best, score),
             isNewBest: score > best,
-            families: hud.familiesFreed ?? 0
+            families: hud.familiesFreed ?? 0,
+            isJammed: (hud.wax ?? 0) > 0
         )
-        if director.canOfferEndlessContinue(usedThisRun: session.revives) {
+        if director.canOfferEndlessContinue(usedThisRun: session.revivesUsed) {
             services.analytics.log(.rewardedOffered(placement: RewardedPlacement.endlessContinue.rawValue))
         }
         note = nil
@@ -765,7 +873,7 @@ struct BooPlayRun: View {
     }
 
     private func continueEndless() async {
-        guard !isBusy, director.canOfferEndlessContinue(usedThisRun: session.revives) else { return }
+        guard !isBusy, director.canOfferEndlessContinue(usedThisRun: session.revivesUsed) else { return }
         isBusy = true
         defer { isBusy = false }
         switch await services.watchRewarded(.endlessContinue) {
@@ -800,12 +908,25 @@ struct BooPlayRun: View {
         var score = hud.score ?? 0
         if case .some(.failed(let reported)) = session.report { score = reported }
         BooProgress.recordEndless(score: score, services: services)
+        closeEndlessRun()
+    }
+
+    /// The run is over: it does not come back.
+    private func closeEndlessRun() {
+        session.isClosed = true
+        BooBoardStore.clear(.endless, level: session.level, services: services)
+    }
+
+    /// The best score is safe on every way out: the shop, the background, a closed app (R01 B-005).
+    private func saveEndlessBest() {
+        guard session.mode == .endless, !session.isClosed, let score = hud.score else { return }
+        BooProgress.raiseEndlessBest(score, services: services)
     }
 
     // MARK: Pause
 
     private func openPause() {
-        guard overlay == .none, session.report == nil else { return }
+        guard overlay == .none, session.report == nil, hud.stuckOffer == nil else { return }
         overlay = .pause
         services.audio.play(.popup)
     }
@@ -816,7 +937,8 @@ struct BooPlayRun: View {
     }
 
     private func restartFromBar() {
-        guard overlay == .none, session.mode != .endless else { return }
+        // R01 B-003: not after the winning move. The win is on its way.
+        guard overlay == .none, session.report == nil, hud.stuckOffer == nil, session.mode != .endless else { return }
         restart()
     }
 
@@ -827,8 +949,8 @@ struct BooPlayRun: View {
 
     /// Leaving All Night Long through Pause keeps the best score.
     private func leaveToHome() {
-        if session.mode == .endless, session.report == nil, (hud.score ?? 0) > 0 {
-            recordEndlessRun()
+        if session.mode == .endless, session.report == nil {
+            if (hud.score ?? 0) > 0 { recordEndlessRun() } else { closeEndlessRun() }
         }
         nav.go(.home)
     }

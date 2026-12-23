@@ -44,6 +44,13 @@ final class Notifications {
         return granted
     }
 
+    /// R01 B-066: the player may have switched the notifications off in iOS. Then the switch in Settings is off too.
+    func checkPermission() async {
+        guard save.data.settings.reminderOn else { return }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus == .denied { turnOff() }
+    }
+
     func turnOff() {
         save.update { $0.settings.reminderOn = false }
         reschedule()

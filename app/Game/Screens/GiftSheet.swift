@@ -9,7 +9,7 @@ struct BooGiftSheet: View {
     init() {}
 
     var body: some View {
-        BooGiftContent(save: services.save, nav: nav, services: services)
+        BooGiftContent(save: services.save, nav: nav, services: services, today: services.today)
     }
 }
 
@@ -18,15 +18,17 @@ private struct BooGiftContent: View {
     @ObservedObject var save: SaveStore
     let nav: BooNav
     let services: GameServices
+    /// Changes at midnight: then the next gift is ready.
+    let today: String
     @Environment(\.theme) private var theme
     @State private var isWatching = false
-    @State private var noVideo = false
+    @State private var note: String?
 
     var body: some View {
         let state = BooMetaState.read(services)
         let ready = state.giftReady
         let passCoins = passCoinsToday(state: state)
-        BooMetaSheetFrame(title: L("gift.title"), onClose: { nav.dismissSheet() }) {
+        BooMetaSheetFrame(title: L("gift.title"), onClose: { if !isWatching { nav.dismissSheet() } }) {
             VStack(spacing: 14) {
                 ZStack {
                     BooMetaHalo(color: Color(booMetaHex: 0xFFB050, alpha: 0.55), size: 280)
@@ -62,11 +64,11 @@ private struct BooGiftContent: View {
                         watchForDouble()
                     }
                     .disabled(isWatching)
-                    .opacity(noVideo ? 0.6 : 1)
                     BooMetaButton(title: L("btn.claim"), kind: .primary, height: 60, fontSize: 22) {
                         collect(doubled: false)
                     }
                     .disabled(isWatching)
+                    BPPanelNote(text: note)
                 } else {
                     BooMetaButton(title: L("btn.gotit"), kind: .violet, height: 56, fontSize: 21) {
                         nav.dismissSheet()
@@ -77,7 +79,7 @@ private struct BooGiftContent: View {
     }
 
     private func passCoinsToday(state: BooMetaState) -> Int {
-        guard state.isPass, save.data.lastPassGiftKey != DayClock.key(for: Date()) else { return 0 }
+        guard state.isPass, DayClock.key(for: Date()) > save.data.lastPassGiftKey else { return 0 }
         return services.config.values.economy.passDailyCoins
     }
 
@@ -86,6 +88,7 @@ private struct BooGiftContent: View {
         if paid > 0 {
             services.audio.play(.coin)
             services.haptics.success()
+            nav.say(L("toast.coins", n: paid))
         }
         nav.dismissSheet()
     }
@@ -93,6 +96,7 @@ private struct BooGiftContent: View {
     private func watchForDouble() {
         guard !isWatching else { return }
         isWatching = true
+        note = nil
         Task { @MainActor in
             let outcome = await services.watchRewarded(.dailyGiftDouble)
             isWatching = false
@@ -100,9 +104,9 @@ private struct BooGiftContent: View {
             case .earned:
                 collect(doubled: true)
             case .closedEarly:
-                break
+                note = BooPlayCopy.closedEarly
             case .notAvailable:
-                noVideo = true
+                note = BooPlayCopy.noVideo
             }
         }
     }

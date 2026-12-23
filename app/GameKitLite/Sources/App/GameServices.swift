@@ -23,6 +23,9 @@ final class GameServices: ObservableObject {
     let notifications: Notifications
     let theme: Theme
 
+    /// "2026-12-23". Changes at midnight and on return to the app, so open screens show the new day (R01 B-028).
+    @Published private(set) var today: String = DayClock.key(for: Date())
+
     private let gameSounds: [SoundName]
     private var isStarted = false
     private var watchers: Set<AnyCancellable> = []
@@ -93,6 +96,11 @@ final class GameServices: ObservableObject {
             .sink { allowed in ads.setForcedAdsAllowed(allowed) }
             .store(in: &watchers)
 
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshToday() }
+            .store(in: &watchers)
+
         save.$data
             .map { $0.settings }
             .removeDuplicates()
@@ -115,14 +123,22 @@ final class GameServices: ObservableObject {
         await consent.refreshOnLaunch()
     }
 
+    private func refreshToday() {
+        let now = DayClock.key(for: Date())
+        if now != today { today = now }
+    }
+
     func scenePhaseChanged(to phase: ScenePhase) {
         switch phase {
         case .active:
+            refreshToday()
             if !director.isShowingAd {
                 audio.resume()
             }
             Task {
                 await director.appDidBecomeActive()
+                director.ads.refreshExpired()
+                await notifications.checkPermission()
                 await store.refreshEntitlements()
             }
         case .background:
@@ -139,13 +155,27 @@ final class GameServices: ObservableObject {
 
     /// The consent questions come once the player has finished `consentAfterLevel`, before the first ad is possible.
     func askConsentIfDue(currentLevel: Int?) async {
-        guard director.progressLevel(currentLevel: currentLevel) >= config.values.consentAfterLevel else { return }
+        // Daily Haunts and All Night Long runs count too, or those players are never asked and see no ads.
+        let played = max(director.progressLevel(currentLevel: currentLevel),
+                         save.data.dailyDoneKeys.count, save.data.endlessRunsFinished)
+        guard played >= config.values.consentAfterLevel else { return }
         await consent.runFlowIfNeeded()
     }
 
     /// Use this for every rewarded button. It asks for consent first if that has not happened yet.
     func watchRewarded(_ placement: RewardedPlacement) async -> RewardedOutcome {
         await consent.runFlowIfNeeded()
+        await waitForRewarded()
         return await director.watchRewarded(placement)
+    }
+
+    /// R01 B-037: no video ready yet (the first tap starts the SDK, or the last one was just used): up to 5 seconds.
+    private func waitForRewarded() async {
+        guard consent.mayHaveAds, !director.ads.isReady(.rewarded) else { return }
+        director.ads.refreshExpired()
+        for _ in 0..<25 {
+            if director.ads.isReady(.rewarded) { return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
     }
 }

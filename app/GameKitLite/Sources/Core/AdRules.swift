@@ -21,7 +21,7 @@ struct AdRules: Codable, Equatable {
 
     var bannerFromLevel: Int = 6
 
-    var appOpenAwaySeconds: Double = 14_400
+    var appOpenAwaySeconds: Double = 7_200
     /// Day 1 is the install day.
     var appOpenFromDay: Int = 2
 
