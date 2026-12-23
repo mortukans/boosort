@@ -377,12 +377,12 @@ struct BPStarsRow: View {
     @State private var shown = 0
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            star(1, size: 74)
-            star(2, size: 92).offset(y: -18)
-            star(3, size: 74)
+        HStack(alignment: .bottom, spacing: 2) {
+            star(1, size: 86).rotationEffect(.degrees(-12))
+            star(2, size: 104).offset(y: -8)
+            star(3, size: 86).rotationEffect(.degrees(12))
         }
-        .padding(.top, 18)
+        .padding(.top, 4)
         .onAppear {
             if UIAccessibility.isReduceMotionEnabled {
                 shown = stars
@@ -436,9 +436,7 @@ struct BooWinPanel: View {
     private var coinsShown: Int { return didDouble ? info.coins * 2 : info.coins }
 
     var body: some View {
-        VStack(spacing: -34) {
-            heroGhosts.zIndex(0)
-            BPPanelFrame(title: L(info.stars >= 3 ? "win.perfect" : "win.title")) {
+        BPPanelFrame(title: L(info.stars >= 3 ? "win.perfect" : "win.title")) {
                 BPStarsRow(stars: info.stars)
                 Text(info.isDaily ? L("win.daily") : L("win.sub", n: info.level))
                     .font(theme.font(.display, size: 22))
@@ -480,8 +478,8 @@ struct BooWinPanel: View {
                 .disabled(isBusy)
                 BPPanelNote(text: note)
             }
-            .zIndex(1)
-        }
+            // Behind the panel and outside its height, so the panel stays in the middle of the screen.
+            .background(alignment: .top) { heroGhosts.offset(y: -104) }
     }
 
     private var movesLine: String? {
@@ -684,9 +682,10 @@ struct BooTwistPanel: View {
         BPPanelFrame(title: L("new.title")) {
             ZStack {
                 BPHalo(color: Color(red: 1, green: 0.75, blue: 0.4), size: 280)
-                demo
+                BooTwistDemoView(twist: twist)
+                    .frame(width: 190, height: 214)
             }
-            .frame(height: 200)
+            .frame(height: 206)
             .accessibilityHidden(true)
             Text(L("new.\(twist).t"))
                 .font(theme.font(.display, size: 25))
@@ -698,74 +697,6 @@ struct BooTwistPanel: View {
             Button(action: onDone) { Text(L("btn.gotit")).padding(.horizontal, 20) }
                 .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 62))
                 .frame(maxWidth: 190)
-        }
-    }
-
-    /// Two jars on a little shelf, drawn from the jar and ghost pictures.
-    private var demo: some View {
-        let tall = twist == "tall"
-        return VStack(spacing: -4) {
-            HStack(alignment: .bottom, spacing: 22) {
-                jar(ghosts: leftGhosts, capacity: tall ? 5 : 4, badge: leftBadge)
-                jar(ghosts: rightGhosts, capacity: 4, badge: nil)
-            }
-            RoundedRectangle(cornerRadius: 6)
-                .fill(LinearGradient(colors: [Color(red: 0.71, green: 0.4, blue: 0.48), Color(red: 0.43, green: 0.23, blue: 0.36)],
-                                     startPoint: .top, endPoint: .bottom))
-                .frame(width: 200, height: 14)
-        }
-    }
-
-    private var leftGhosts: [String] {
-        switch twist {
-        case "sleep": return ["ghost_asleep_stack", "ghost_dot_stack_idle", "ghost_ember_stack_idle"]
-        case "shy": return ["ghost_rex_stack_worried", "ghost_ember_stack_idle", "ghost_ember_stack_idle"]
-        case "tall": return ["ghost_rosie_stack_idle", "ghost_rosie_stack_idle", "ghost_dot_stack_idle", "ghost_ember_stack_idle", "ghost_ember_stack_idle"]
-        case "only": return ["ghost_dot_stack_idle", "ghost_dot_stack_idle"]
-        default: return ["ghost_rosie_stack_idle", "ghost_dot_stack_idle", "ghost_ember_stack_idle"]
-        }
-    }
-
-    private var rightGhosts: [String] {
-        switch twist {
-        case "sleep", "only": return ["ghost_dot_stack_happy", "ghost_dot_stack_happy"]
-        case "lid": return ["ghost_dot_stack_idle"]
-        default: return ["ghost_merlo_stack_idle", "ghost_merlo_stack_idle", "ghost_merlo_stack_idle"]
-        }
-    }
-
-    private var leftBadge: String? {
-        switch twist {
-        case "lock": return "icon_lock"
-        case "lid": return "icon_lid"
-        case "only": return "icon_key"
-        default: return nil
-        }
-    }
-
-    private func jar(ghosts: [String], capacity: Int, badge: String?) -> some View {
-        let back = capacity == 5 ? "jar_classic_5_back" : "jar_classic_4_back"
-        let front = capacity == 5 ? "jar_classic_5_front" : "jar_classic_4_front"
-        let height: CGFloat = capacity == 5 ? 184 : 150
-        return ZStack(alignment: .bottom) {
-            Image(back).resizable().scaledToFit()
-            VStack(spacing: -10) {
-                ForEach(Array(ghosts.enumerated()), id: \.offset) { item in
-                    Image(item.element).resizable().scaledToFit().frame(width: 54, height: 40)
-                }
-            }
-            .padding(.bottom, 10)
-            Image(front).resizable().scaledToFit()
-        }
-        .frame(width: 78, height: height)
-        .overlay(alignment: badge == "icon_lid" ? .top : .center) {
-            if let badge = badge {
-                Image(badge)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 50, height: 50)
-                    .offset(y: badge == "icon_lid" ? -18 : 0)
-            }
         }
     }
 }

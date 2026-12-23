@@ -107,20 +107,20 @@ private struct BooPassBody: View {
     // MARK: Parts
 
     private func hero(small: Bool) -> some View {
-        let big: CGFloat = small ? 100 : 150
-        let side: CGFloat = small ? 64 : 96
+        let big: CGFloat = small ? 116 : 168
+        let side: CGFloat = small ? 72 : 104
         return ZStack {
             Circle()
                 .fill(RadialGradient(
                     colors: [theme.moneyColor("colors.gold", Color.yellow).opacity(0.45), Color.clear],
                     center: .center, startRadius: 4, endRadius: big))
                 .frame(width: big * 2, height: big * 1.6)
-            HStack(alignment: .bottom, spacing: small ? 18 : 28) {
+            HStack(alignment: .bottom, spacing: small ? 2 : 6) {
                 Image("ghost_rosie_free_idle").resizable().scaledToFit().frame(height: side)
                 ZStack(alignment: .top) {
                     Image("ghost_rex_free_happy").resizable().scaledToFit().frame(height: big)
                     Image("icon_crown").resizable().scaledToFit().frame(width: big * 0.42)
-                        .offset(y: -big * 0.2)
+                        .offset(y: -big * 0.06)
                 }
                 Image("ghost_fizz_free_happy").resizable().scaledToFit().frame(height: side)
             }

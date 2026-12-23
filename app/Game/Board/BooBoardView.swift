@@ -65,14 +65,37 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     var isCoaching: Bool { return coachStep < BooCoach.level1.count }
 
     func start(services: GameServices, size: CGSize) {
-        guard scene == nil, size.width > 40, size.height > 80 else { return }
+        guard scene == nil, !isLoading, size.width > 40, size.height > 80 else { return }
         self.services = services
         BooPlayHUD.shared.supportsTakeBack = true
         load(size: size)
     }
 
+    private var isLoading = false
+
+    /// Journey levels come from the level file. Daily and endless boards are dealt and solved first,
+    /// away from the main thread, so animations never stop.
     private func load(size: CGSize) {
-        guard let services = services, let level = makeLevel() else {
+        if session.mode == .journey {
+            show(BooLibrary.shared.level(number: session.level), size: size)
+            return
+        }
+        isLoading = true
+        let isDaily = session.mode == .daily
+        let seed = session.seed
+        let number = boardNumber
+        Task { @MainActor [weak self] in
+            let level = await Task.detached(priority: .userInitiated) { () -> BooLevel? in
+                return isDaily ? BoardFactory.dailyLevel(seed: seed) : BoardFactory.endlessLevel(seed: seed, board: number)
+            }.value
+            guard let self = self else { return }
+            self.isLoading = false
+            self.show(level, size: size)
+        }
+    }
+
+    private func show(_ made: BooLevel?, size: CGSize) {
+        guard let services = services, let level = made else {
             showToast(BooPlayCopy.text("board.error", "This board could not be loaded."))
             return
         }
@@ -135,18 +158,11 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     }
     #endif
 
-    private func makeLevel() -> BooLevel? {
-        switch session.mode {
-        case .journey: return BooLibrary.shared.level(number: session.level)
-        case .daily: return BoardFactory.dailyLevel(seed: session.seed)
-        case .endless: return BoardFactory.endlessLevel(seed: session.seed, board: boardNumber)
-        }
-    }
-
     private func publishHUD() {
         let hud = BooPlayHUD.shared
         hud.moves = moves
         hud.coachStep = coachStep
+        hud.shade = 1 - 0.6 * Double(freedOnBoard) / Double(max(1, familiesOnBoard))
         if isEndless {
             hud.score = score
             hud.wax = wax
@@ -500,7 +516,6 @@ struct BooBoardView: View {
             }
             boosterBar
         }
-        .background { shade.ignoresSafeArea() }
         .overlay {
             if let back = model.stuckOffer {
                 BooStuckOffer(count: back, onBack: { model.acceptStuckOffer() }, onClose: { model.dismissStuckOffer() })
@@ -538,25 +553,6 @@ struct BooBoardView: View {
         #else
         BooSceneView(scene: scene, isPaused: isPaused)
         #endif
-    }
-
-    // MARK: Room shade
-
-    /// The prototype's #shade: dark at the top and the bottom, it fades from 100% to 40% as families go free (800 ms).
-    private var shade: some View {
-        let night = Color(red: 14 / 255, green: 6 / 255, blue: 42 / 255)
-        let amount = 1 - 0.6 * Double(model.freedOnBoard) / Double(max(1, model.familiesOnBoard))
-        return LinearGradient(
-            stops: [
-                .init(color: night.opacity(0.22), location: 0),
-                .init(color: night.opacity(0.10), location: 0.35),
-                .init(color: night.opacity(0.12), location: 0.7),
-                .init(color: night.opacity(0.5), location: 1)
-            ],
-            startPoint: .top, endPoint: .bottom)
-            .opacity(amount)
-            .animation(.easeInOut(duration: 0.8), value: model.freedOnBoard)
-            .allowsHitTesting(false)
     }
 
     // MARK: VoiceOver

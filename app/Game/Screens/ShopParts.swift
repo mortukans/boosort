@@ -38,6 +38,7 @@ struct MoneyBackground: View {
                 .overlay(Image(image).resizable().scaledToFill())
                 .clipped()
             theme.moneyColor("colors.nightDeep", Color.black).opacity(shade)
+            BooRoomShade()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -165,7 +166,7 @@ struct MoneyCoinPill: View {
         Button(action: onPlus) {
             HStack(spacing: 6) {
                 Image("icon_coin").resizable().scaledToFit().frame(width: 34, height: 34)
-                Text("\(economy.coins)")
+                Text(verbatim: String(economy.coins))
                     .font(theme.font(.display, size: 19))
                     .foregroundStyle(theme.color(.text))
                     .monospacedDigit()

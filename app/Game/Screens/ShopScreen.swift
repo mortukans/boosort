@@ -126,7 +126,7 @@ private struct BooShopBody: View {
                         .foregroundStyle(theme.color(.text))
                         .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
                     Text(store.isPass ? L("pass.active") : L("shop.pass.sub"))
-                        .font(theme.font(.bodyBold, size: 15))
+                        .font(theme.font(.bodyBold, size: 14))
                         .foregroundStyle(theme.color(.text))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -155,10 +155,12 @@ private struct BooShopBody: View {
                 Image("icon_noads").resizable().scaledToFit().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("shop.noads"))
-                        .font(theme.font(.bodyBold, size: 18))
+                        .font(theme.font(.bodyBold, size: 17))
                         .foregroundStyle(theme.color(.text))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     Text(L("shop.noads.sub"))
-                        .font(theme.font(.body, size: 15))
+                        .font(theme.font(.body, size: 14))
                         .foregroundStyle(theme.color(.textSoft))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -177,7 +179,7 @@ private struct BooShopBody: View {
                 MoneyCard(padding: 8) {
                     VStack(spacing: 4) {
                         Image(pack.image).resizable().scaledToFit().frame(height: 72)
-                        Text("\(coinsIn(pack.kind))")
+                        Text(verbatim: String(coinsIn(pack.kind)))
                             .font(theme.font(.display, size: 22))
                             .foregroundStyle(theme.moneyColor("colors.gold", Color.yellow))
                         Text(L(pack.name))
@@ -278,7 +280,7 @@ private struct BooShopBody: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image("icon_coin").resizable().scaledToFit().frame(width: 24, height: 24)
-                Text("\(price)").monospacedDigit()
+                Text(verbatim: String(price)).monospacedDigit()
             }
         }
         .buttonStyle(MoneyButtonStyle(theme: theme, kind: .primary, height: 48, fontSize: 19))

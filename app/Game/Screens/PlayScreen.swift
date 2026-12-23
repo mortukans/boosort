@@ -24,6 +24,8 @@ final class BooPlayHUD: ObservableObject {
     @Published var familiesFreed: Int?
     /// Level 1 only: the guided tutorial step 0...5 (6 or more = done), for BooCoachOverlay.
     @Published var coachStep: Int = 0
+    /// The room shade fades from 1 to 0.4 as families go free.
+    @Published var shade: Double = 1
     /// The board sets this to true once it listens to `.booTakeBackOneMove`. The fail panel shows its X only then.
     var supportsTakeBack = false
 
@@ -34,6 +36,7 @@ final class BooPlayHUD: ObservableObject {
         wax = nil
         familiesFreed = nil
         coachStep = 0
+        shade = 1
     }
 }
 
@@ -282,6 +285,11 @@ struct BooPlayRun: View {
             Image("bg_\(BooRules.room(level: session.level, mode: session.mode))")
                 .resizable()
                 .scaledToFill()
+                .overlay {
+                    BooRoomShade()
+                        .opacity(hud.shade)
+                        .animation(.easeInOut(duration: 0.8), value: hud.shade)
+                }
                 .ignoresSafeArea()
         }
         .onAppear(perform: begin)
@@ -320,12 +328,14 @@ struct BooPlayRun: View {
         ZStack {
             VStack(spacing: 0) {
                 Text(titleText)
-                    .font(theme.font(.display, size: 24))
+                    .font(theme.font(.display, size: 22))
                     .foregroundStyle(theme.color(.text))
-                    .shadow(color: Color.black.opacity(0.35), radius: 0, x: 0, y: 2)
+                    .shadow(color: Color(red: 27 / 255, green: 10 / 255, blue: 74 / 255), radius: 0, x: 0, y: 2)
+                    .shadow(color: Color(red: 20 / 255, green: 8 / 255, blue: 60 / 255).opacity(0.9), radius: 7)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 subtitle
+                    .shadow(color: Color(red: 20 / 255, green: 7 / 255, blue: 47 / 255), radius: 1.5, x: 0, y: 1)
             }
             .frame(maxWidth: 200)
 

@@ -50,6 +50,25 @@ final class BooSKView: SKView {
         super.layoutSubviews()
         guard let scene = waiting, bounds.width > 40, bounds.height > 40 else { return }
         waiting = nil
+        // An SKView is plain gray until its first frame. 0.011 is invisible, but still drawn.
+        alpha = 0.011
+        scene.onFirstDraw = { [weak self] in
+            UIView.animate(withDuration: 0.12) { self?.alpha = 1 }
+        }
         presentScene(scene)
+        watch(scene, tries: 3)
+    }
+
+    /// Nothing drawn after a while: show the scene again.
+    private func watch(_ scene: BooBoardScene, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak scene] in
+            guard let self = self, let scene = scene, self.scene === scene, scene.drawnFrames == 0, tries > 0,
+                  UIApplication.shared.applicationState == .active else { return }
+            scene.isPaused = false
+            self.isPaused = false
+            self.presentScene(nil)
+            self.presentScene(scene)
+            self.watch(scene, tries: tries - 1)
+        }
     }
 }

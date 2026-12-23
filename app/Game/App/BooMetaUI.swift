@@ -40,6 +40,23 @@ extension Theme {
     }
 }
 
+/// The prototype's #shade: dark behind the header and at the bottom, clear in the middle.
+struct BooRoomShade: View {
+    var body: some View {
+        let night = Color(red: 14 / 255, green: 6 / 255, blue: 42 / 255)
+        LinearGradient(
+            stops: [
+                .init(color: night.opacity(0.72), location: 0),
+                .init(color: night.opacity(0.20), location: 0.16),
+                .init(color: night.opacity(0.10), location: 0.40),
+                .init(color: night.opacity(0.12), location: 0.70),
+                .init(color: night.opacity(0.70), location: 1)
+            ],
+            startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
+    }
+}
+
 /// Room picture behind a screen, darkened.
 struct BooMetaBackground: View {
     let image: String
@@ -55,6 +72,7 @@ struct BooMetaBackground: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                 Color(booMetaHex: 0x0B0522).opacity(shade)
+                BooRoomShade()
             }
         }
         .ignoresSafeArea()
@@ -141,7 +159,7 @@ struct BooMetaCoinPill: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 32, height: 32)
-                Text("\(coins)")
+                Text(verbatim: String(coins))
                     .font(theme.font(.display, size: 19))
                     .foregroundColor(theme.booMetaColor("colors.text", 0xFFF6E6))
                     .lineLimit(1)
@@ -430,17 +448,20 @@ struct BooMetaGhost: View {
 
     var body: some View {
         let id = GhostFamily(rawValue: family)?.id ?? "ember"
-        ZStack {
-            Circle()
-                .fill(RadialGradient(
-                    colors: [theme.booMetaGhostColor(family).opacity(glow), theme.booMetaGhostColor(family).opacity(0)],
-                    center: .center, startRadius: 0, endRadius: width * 0.9))
-                .frame(width: width * 1.9, height: width * 1.9)
-            Image("ghost_\(id)_free_\(mood)")
-                .resizable()
-                .scaledToFit()
-                .frame(width: width, height: width * 1.12)
-        }
+        // `width` is the body, as in the prototype. The picture is 140 wide with a body of 102.
+        Image("ghost_\(id)_free_\(mood)")
+            .resizable()
+            .scaledToFit()
+            .frame(width: width * 1.37, height: width * 1.54)
+            // A background, so the glow never makes the layout wider.
+            .background {
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [theme.booMetaGhostColor(family).opacity(glow), theme.booMetaGhostColor(family).opacity(0)],
+                        center: .center, startRadius: 0, endRadius: width * 0.9))
+                    .frame(width: width * 1.9, height: width * 1.9)
+                    .allowsHitTesting(false)
+            }
         .accessibilityLabel(L("ghost.\(id)"))
     }
 }

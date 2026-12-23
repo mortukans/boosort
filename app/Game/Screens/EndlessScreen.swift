@@ -68,9 +68,9 @@ private struct BooEndlessContent: View {
                 .resizable()
                 .scaledToFit()
                 .frame(height: 210)
-            BooMetaGhost(family: GhostFamily.nap.rawValue, mood: "idle", width: 100, glow: 0.4)
+            BooMetaGhost(family: GhostFamily.nap.rawValue, mood: "idle", width: 73, glow: 0.4)
                 .offset(x: -122, y: 30)
-            BooMetaGhost(family: GhostFamily.merlo.rawValue, mood: "happy", width: 104, glow: 0.4)
+            BooMetaGhost(family: GhostFamily.merlo.rawValue, mood: "happy", width: 76, glow: 0.4)
                 .offset(x: 122, y: 0)
         }
         .frame(height: 240)

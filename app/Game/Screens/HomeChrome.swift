@@ -88,6 +88,7 @@ struct ShellBackground: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
                 ShellArt.nightDeep.opacity(dim)
+                BooRoomShade()
             }
         }
         .ignoresSafeArea()

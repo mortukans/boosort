@@ -73,12 +73,12 @@ private struct BooFamiliesContent: View {
             VStack(spacing: 0) {
                 ZStack {
                     if met {
-                        BooMetaGhost(family: family, mood: family % 3 == 0 ? "happy" : "idle", width: 78, glow: 0.35)
+                        BooMetaGhost(family: family, mood: family % 3 == 0 ? "happy" : "idle", width: 70, glow: 0.35)
                     } else {
                         Image("ghost_\(id)_free_idle")
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 78, height: 87)
+                            .frame(width: 96, height: 108)
                             .colorMultiply(.black)
                             .opacity(0.45)
                     }
@@ -99,11 +99,13 @@ private struct BooFamiliesContent: View {
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [tint.opacity(met ? 0.62 : 0.16), theme.booMetaColor("colors.panelBottom", 0x2D1974)],
-                        startPoint: .top, endPoint: .bottom))
+                ZStack {
+                    Color(booMetaHex: 0x341E7E, alpha: 0.96)
+                    RadialGradient(colors: [tint.opacity(met ? 0.62 : 0.16), tint.opacity(0)],
+                                   center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 86)
+                }
             )
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .stroke(theme.booMetaColor("colors.panelBorder", 0x9A7CF7).opacity(0.7), lineWidth: 2.5)

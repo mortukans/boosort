@@ -132,7 +132,9 @@ final class BooBoardScene: SKScene {
     var wantsPause = false {
         didSet { applyPause() }
     }
-    private var drawnFrames = 0
+    private(set) var drawnFrames = 0
+    /// Called once, when the board is really on screen.
+    var onFirstDraw: (() -> Void)?
 
     private func applyPause() {
         let pause = wantsPause && drawnFrames >= 3 && introStart == nil
@@ -141,7 +143,15 @@ final class BooBoardScene: SKScene {
 
     override func didFinishUpdate() {
         super.didFinishUpdate()
-        if drawnFrames < 3 { drawnFrames += 1 }
+        if drawnFrames < 3 {
+            drawnFrames += 1
+            // The jars drop in from the first drawn frame, however long loading took.
+            if introStart != nil { introStart = CACurrentMediaTime() + 0.06 }
+            if drawnFrames == 3 {
+                onFirstDraw?()
+                onFirstDraw = nil
+            }
+        }
         if wantsPause { applyPause() }
     }
 

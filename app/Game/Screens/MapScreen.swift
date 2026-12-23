@@ -116,10 +116,17 @@ private struct MapScroll: View {
                 .frame(maxWidth: .infinity)
             }
             .onAppear {
-                let target = current
-                DispatchQueue.main.async {
-                    proxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: 0.56))
-                }
+                show(current, proxy)
+            }
+            .onChange(of: current) { _, level in show(level, proxy) }
+        }
+    }
+
+    /// More than once: the first jump of a lazy list uses guessed row heights and can land beside the level.
+    private func show(_ level: Int, _ proxy: ScrollViewProxy) {
+        for delay in [0, 0.05, 0.15] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                proxy.scrollTo(level, anchor: UnitPoint(x: 0.5, y: 0.56))
             }
         }
     }

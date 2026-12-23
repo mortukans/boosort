@@ -34,11 +34,11 @@ private struct BooGiftContent: View {
                         Image(ready ? "wisp_happy" : "wisp_idle")
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 118, height: 132)
+                            .frame(width: 142, height: 159)
                         Image("icon_gift")
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 110, height: 110)
+                            .frame(width: 134, height: 134)
                             .offset(y: 18)
                     }
                 }

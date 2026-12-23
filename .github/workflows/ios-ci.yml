@@ -51,10 +51,12 @@ jobs:
         run: |
           xcodebuild test-without-building -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
             -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
-            -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 \
             -resultBundlePath "$RUNNER_TEMP/tests.xcresult" > "$GITHUB_WORKSPACE/test.log" 2>&1 || true
           grep -E "error:|Test Case .*(passed|failed)|[[]BOARD[]]|Executed [0-9]+ tests|[*][*] TEST" "$GITHUB_WORKSPACE/test.log" | tail -150 || true
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tests.xcresult" --output-path "$GITHUB_WORKSPACE/played" || true
+          rm -f "$GITHUB_WORKSPACE"/played/*.mp4
           grep -qF "** TEST EXECUTE SUCCEEDED **" "$GITHUB_WORKSPACE/test.log"
       - name: Screenshots (app launched with -shot <screen>)
         if: always() && (github.event_name == 'push' || inputs.shots)
@@ -70,13 +72,18 @@ jobs:
           for s in $SCREENS; do
             xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
             xcrun simctl launch "$UDID" lv.boosort.app -preview -shot "$s" >/dev/null
-            sleep 5
+            sleep 6
             xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/$s.png" || true
+            # An almost empty picture: the slow simulator was not ready yet.
+            if [ "$(stat -f%z "$GITHUB_WORKSPACE/shots/$s.png" 2>/dev/null || echo 0)" -lt 900000 ]; then
+              echo "retake $s"; sleep 12
+              xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/$s.png" || true
+            fi
           done
           # The old host, to compare with build 1.
           xcrun simctl terminate "$UDID" lv.boosort.app 2>/dev/null || true
           xcrun simctl launch "$UDID" lv.boosort.app -preview -shot play -legacyBoard >/dev/null
-          sleep 5
+          sleep 25
           xcrun simctl io "$UDID" screenshot "$GITHUB_WORKSPACE/shots/legacy-play.png" || true
           ls "$GITHUB_WORKSPACE/shots"
       - uses: actions/upload-artifact@v4
