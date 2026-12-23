@@ -1,1 +1,1 @@
-list test01_FirstStart testR02_ConsentAfterUpdate testR02_ConsentAfterUpdate
+list testR02_AdPauseAfterKill testR02_LessMotion testR02_ShopAndEvents

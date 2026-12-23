@@ -430,4 +430,25 @@ extension ReviewVideos {
             check("B-033", one == two, "\(name) stands still for 2.5 s")
         }
     }
+
+    func testR02_ShopAndEvents() {
+        launch(["-testSave", "-fresh", "-atLevel", "60", "-shot", "shop"], keepsLog: false)
+        pause(3)
+        for part in 1...3 {
+            _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 620), to: CGPoint(x: 195, y: 230), seconds: 0.5)
+            pause(1); keep("B-026-shop-\(part)")
+        }
+        reopen("level-60")
+        guard waitForBoard(level: 60) else { return XCTFail("no board") }
+        pause(1.5)
+        play("win", first: 1); pause(0.8)
+        press("Undo"); pause(0.8)
+        press("Restart"); pause(2.5)
+        pourOnBoard([[6, 9], [6, 8]])
+        _ = waitForPanel("fail", seconds: 20)
+        for name in ["undo", "restart", "level_stuck"] {
+            let count = events(from: 0).filter { $0.contains("analytics \(name)") }.count
+            check("B-076", count == 1, "\(name) sent \(count) time(s)")
+        }
+    }
 }
