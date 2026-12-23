@@ -64,6 +64,8 @@ private struct BooGiftContent: View {
                         watchForDouble()
                     }
                     .disabled(isWatching)
+                    // The video may need up to 5 seconds (B-037): show that the tap was heard.
+                    .opacity(isWatching ? 0.55 : 1)
                     BooMetaButton(title: L("btn.claim"), kind: .primary, height: 60, fontSize: 22) {
                         collect(doubled: false)
                     }

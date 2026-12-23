@@ -337,12 +337,14 @@ extension ReviewVideos {
         for _ in 0..<8 { _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 620), to: CGPoint(x: 195, y: 200), seconds: 0.35); pause(0.5) }
         mark("Map scrolled down: the picture follows the chapter"); pause(1.5); keep("B-062-map-scrolled")
         stopRecording()
-        launch(["-preview", "-shot", "house", "-coins", "5000"], keepsLog: false)
-        pause(3); record("B-057-buy-an-item")
-        press("560"); pause(0.8); keep("B-057-1"); pause(3); keep("B-057-2")
+        home(at: 84)
+        press("House"); pause(2)
+        record("B-057-buy-an-item")
+        tap(CGPoint(x: 150, y: 260)); pause(2); keep("B-057-0-room")
+        press("80", orContains: "80"); pause(0.7); keep("B-057-1"); pause(3); keep("B-057-2")
         stopRecording()
         launch(["-preview", "-noAds", "-shot", "gift"], keepsLog: false)
-        pause(3); press("Get double"); pause(2); keep("B-030-gift-no-video")
+        pause(3); press("Get double"); pause(1); keep("B-030-1-waiting"); pause(6); keep("B-030-2-no-video")
         press("Collect"); pause(0.8); keep("B-056-coins-message")
     }
 }
