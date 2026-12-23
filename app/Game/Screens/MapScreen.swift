@@ -75,6 +75,7 @@ struct BooMapScreen: View {
 /// One line of the map: a chapter card or a level.
 private struct MapEntry: Identifiable {
     let id: Int
+    let index: Int      // line, from the top
     let level: Int      // 0 for a chapter card
     let chapter: Int
 
@@ -82,10 +83,10 @@ private struct MapEntry: Identifiable {
     static let all: [MapEntry] = {
         var out: [MapEntry] = []
         for chapter in stride(from: 5, through: 0, by: -1) {
-            out.append(MapEntry(id: 1000 + chapter, level: 0, chapter: chapter))
+            out.append(MapEntry(id: 1000 + chapter, index: out.count, level: 0, chapter: chapter))
             for i in stride(from: 49, through: 0, by: -1) {
                 let n = chapter * 50 + i + 1
-                out.append(MapEntry(id: n, level: n, chapter: chapter))
+                out.append(MapEntry(id: n, index: out.count, level: n, chapter: chapter))
             }
         }
         return out
@@ -112,11 +113,6 @@ private struct MapEntry: Identifiable {
     static func index(at y: CGFloat) -> Int {
         return max(0, (tops.firstIndex { $0 > y } ?? all.count) - 1)
     }
-}
-
-private struct MapOffset: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private enum MapMetrics {
@@ -162,26 +158,25 @@ private struct MapScroll: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ForEach(MapEntry.all.indices, id: \.self) { index in
-                        let entry = MapEntry.all[index]
+                    // One kind of id only, the entry's own: scrollTo(84) must mean level 84, not line 84.
+                    ForEach(MapEntry.all) { entry in
                         ZStack {
                             Color.clear
-                            if drawn.contains(index) { row(entry) }
+                            if drawn.contains(entry.index) { row(entry) }
                         }
                         .frame(height: entry.height)
                         .zIndex(entry.level == current ? 1 : 0)
-                        .id(entry.id)
                     }
                     MapFooter(width: width)
                 }
                 .frame(width: width)
                 .background(GeometryReader { geometry in
-                    Color.clear.preference(key: MapOffset.self, value: -geometry.frame(in: .named("map")).minY)
+                    let offset = -geometry.frame(in: .named("map")).minY
+                    Color.clear.onChange(of: offset, initial: true) { _, offset in moved(to: offset) }
                 })
                 .frame(maxWidth: .infinity)
             }
             .coordinateSpace(name: "map")
-            .onPreferenceChange(MapOffset.self) { offset in moved(to: offset) }
             .onAppear {
                 guard !isSettled else { return }
                 show(min(300, current), proxy)
@@ -207,13 +202,12 @@ private struct MapScroll: View {
     }
 
     private func moved(to offset: CGFloat) {
-        guard isSettled else { return }
         // A little below the middle of the screen, where the current level sits when the map opens.
         let index = MapEntry.index(at: offset + 380)
         if !drawn.contains(index - 8) && index >= 8 || !drawn.contains(index + 8) && index + 8 < MapEntry.all.count {
             drawn = MapScroll.around(index)
         }
-        onChapter(MapEntry.all[index].chapter)
+        if isSettled { onChapter(MapEntry.all[index].chapter) }
     }
 
     @ViewBuilder
