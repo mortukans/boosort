@@ -1,4 +1,5 @@
 name: Review capture
+# Every job uses the one app build of run 51291305168 (commit 2820d51). Later commits changed only these scripts.
 # Pictures, recordings and logs for the independent review. Runs only on the branch review-*.
 on:
   push:
@@ -10,32 +11,7 @@ concurrency:
   group: review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build
-        working-directory: app
-        run: |
-          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"
-          brew install xcodegen && xcodegen generate
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          { xcodebuild -version; git rev-parse HEAD; } > "$GITHUB_WORKSPACE/out/build.txt"
-          xcodebuild clean build-for-testing -project BooSort.xcodeproj -scheme BooSort -configuration Debug \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO >> "$GITHUB_WORKSPACE/out/build.txt" 2>&1 || true
-          grep -E "error:|[*][*] TEST BUILD" "$GITHUB_WORKSPACE/out/build.txt" | sort -u | head -60
-          cp "$RUNNER_TEMP"/dd/SourcePackages/workspace-state.json "$GITHUB_WORKSPACE/out/packages.json" || true
-          grep -qF "** TEST BUILD SUCCEEDED **" "$GITHUB_WORKSPACE/out/build.txt"
-          tar czf "$GITHUB_WORKSPACE/products.tgz" -C "$RUNNER_TEMP/dd/Build/Products" .
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: out-build, path: out/, retention-days: 10 }
-      - uses: actions/upload-artifact@v4
-        with: { name: products, path: products.tgz, retention-days: 3, compression-level: 0 }
   capture:
-    needs: build
     runs-on: macos-15-intel
     timeout-minutes: 110
     strategy:
@@ -56,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: products }
+        with: { name: products, run-id: 51291305168, github-token: "${{ github.token }}" }
       - name: Capture
         run: |
           X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"
@@ -82,8 +58,12 @@ jobs:
             xcrun simctl spawn "$UDID" log stream --level info --predicate 'process == "BooSort"' > out/console-${{ matrix.id }}.txt 2>&1 & L=$!
             bash $S/recorder.sh & R=$!
             ONLY=""; for t in ${{ matrix.tests }}; do ONLY="$ONLY -only-testing:BooSortUITests/ReviewVideos/$t"; done
-            xcodebuild test-without-building -xctestrun "$RUNFILE" -destination "id=$UDID" $ONLY \
-              -parallel-testing-enabled NO > out/run-${{ matrix.id }}.txt 2>&1 || true
+            for try in 1 2 3; do
+              xcodebuild test-without-building -xctestrun "$RUNFILE" -destination "id=$UDID" $ONLY \
+                -parallel-testing-enabled NO > out/run-${{ matrix.id }}.txt 2>&1 || true
+              grep -q "Test Case.*started" out/run-${{ matrix.id }}.txt && break
+              echo "test runner did not start, try $try"; sleep 60
+            done
             kill $R $L || true
             cp -R /tmp/boosort-review "out/review-${{ matrix.id }}"
             grep -E "REVIEW|error:|Test Case.*(passed|failed)" out/run-${{ matrix.id }}.txt | tail -150

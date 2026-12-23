@@ -10,5 +10,12 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
 xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
 mkdir -p out; { echo "device: $1"; echo "runtime: $RUNTIME"; xcodebuild -version; sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; } > "out/device-$(echo "$1" | tr ' ()' '---').txt"
 xcrun simctl install "$UDID" "$APP"
-sleep 45   # a new simulator does a lot of work in its first minute
+# A new simulator works hard for some minutes. Wait until the Mac is quiet, 8 minutes at most.
+xcrun simctl launch "$UDID" lv.boosort.app -preview -shot home || true
+for i in $(seq 1 32); do
+  sleep 15
+  LOAD=$(sysctl -n vm.loadavg | awk '{print int($2)}'); echo "load $LOAD"
+  [ "$i" -ge 5 ] && [ "$LOAD" -lt 5 ] && break
+done
+xcrun simctl terminate "$UDID" lv.boosort.app || true
 set +x

@@ -11,5 +11,9 @@ while IFS='|' read -r name args wait <&3; do
   sleep "${wait:-10}"
   case "$args" in *level-*|*endless-play*|*play*) for i in $(seq 1 40); do [ -f /tmp/boosort-shots/board.json ] && break; sleep 0.5; done; sleep 3;; esac
   xcrun simctl io "$UDID" screenshot "$2/$name.png" >/dev/null 2>&1
+  # Nearly empty picture: the simulator was not ready. Wait and take it again (written in the log).
+  if [ "$(stat -f%z "$2/$name.png")" -lt 200000 ]; then
+    sleep 15; xcrun simctl io "$UDID" screenshot "$2/$name.png" >/dev/null 2>&1; echo "retaken: $name"
+  fi
   echo "$name $(stat -f%z "$2/$name.png") $args"
 done 3< "$1"
