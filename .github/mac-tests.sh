@@ -97,8 +97,13 @@ for v in out/video/*.mp4; do
   ffmpeg -nostdin -loglevel error -y -i "$v" -vf "fps=30,scale=720:-2" -c:v libx264 -preset fast -crf 26 -pix_fmt yuv420p -movflags +faststart -an "$v.tmp.mp4" && mv "$v.tmp.mp4" "$v"
 done
 [ -d $F ] && cp -R $F out/review
-[ -f out/console-full.txt ] && gzip -9 out/console-full.txt
+if [ -f out/console-full.txt ]; then
+  echo "console: $(wc -l < out/console-full.txt) lines, $(du -m out/console-full.txt | cut -f1) MB" | tee -a out/timeline.txt
+  grep -aiE "error|fail|warning|fault|crash" out/console-full.txt | cut -c1-400 | head -20000 > out/console-problems.txt; rm -f out/console-full.txt
+fi
+rm -f out/review/ad-*-1[0-9].png out/review/ad-*-[23][0-9].png
 mkdir -p out/crashes; find ~/Library/Logs/DiagnosticReports -iname "*BooSort*" -newer out/BUILD-INFO.txt -exec cp {} out/crashes/ \; 2>/dev/null
 ls out/crashes | grep -q . || echo "No BooSort crash report during part $PART." > out/crashes/NONE.txt
+du -sm out/* | sort -rn | head -8 | tee -a out/timeline.txt
 stamp "end, failed: ${FAILED:-none}"
 [ -z "$FAILED" ]
