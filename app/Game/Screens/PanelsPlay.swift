@@ -485,7 +485,7 @@ struct BooWinPanel: View {
             .background(alignment: .top) {
                 heroGhosts
                     .scaleEffect(BooPhone.isShort ? 0.6 : 1, anchor: .bottom)
-                    .offset(y: -104)
+                    .offset(y: BooPhone.isShort ? -130 : -104)
             }
     }
 

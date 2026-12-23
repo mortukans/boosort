@@ -125,6 +125,7 @@ private struct MapScroll: View {
                         row(entry)
                             .id(entry.id)
                             .onAppear { appeared(entry) }
+                            .onDisappear { if entry.level == min(300, current) { isShown = false } }
                     }
                     MapFooter(width: width)
                 }
@@ -140,14 +141,15 @@ private struct MapScroll: View {
     }
 
     /// The first jump of a lazy list uses guessed row heights, and on a slow start the list may not be there yet.
-    /// So it is repeated until the row of the level was drawn, and twice more to land exactly (R01 B-018).
+    /// So it is repeated until the row of the level stays on the screen for four jumps in a row (R01 B-018). Two were not
+    /// enough: at level 300 the row is there before the first jump, and that jump could end at level 1 (R02).
     private func show(_ level: Int, _ proxy: ScrollViewProxy) {
         Task { @MainActor in
-            var extra = 2
-            for _ in 0..<20 where extra > 0 {
+            var calm = 0
+            for _ in 0..<30 where calm < 4 {
                 proxy.scrollTo(level, anchor: UnitPoint(x: 0.5, y: 0.56))
                 try? await Task.sleep(nanoseconds: 60_000_000)
-                if isShown { extra -= 1 }
+                calm = isShown ? calm + 1 : 0
             }
             isSettled = true
         }
