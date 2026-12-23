@@ -123,23 +123,25 @@ final class ReviewVideos: XCTestCase {
         stopRecording()
     }
 
+    /// Level 60 can be jammed in two moves, and again one move after the revive (found with engine.js).
     func test05_FailAndRevive() {
-        launch(["-preview", "-stuckPlan", "-shot", "level-30"], keepsLog: false)
-        guard waitForBoard(level: 30) else { return XCTFail("no board") }
+        launch(["-preview", "-shot", "level-60"], keepsLog: false)
+        guard waitForBoard(level: 60) else { return XCTFail("no board") }
         record("05-fail-and-revive")
-        pause(1)
-        play("stuck")
-        _ = waitForPanel("fail", seconds: 30)
+        pause(1.5)
+        pourOnBoard([[6, 9], [6, 8]])
+        XCTAssertTrue(waitForPanel("fail", seconds: 25))
         mark("stuck, fail panel")
         pause(3)
         keep("fail-real")
         press("Extra jar")
-        mark("Extra jar with a video (stand-in ad)")
-        _ = waitForPanel("none", seconds: 20)
+        mark("Extra jar with a video (stand-in ad, 1 second)")
+        XCTAssertTrue(waitForPanel("none", seconds: 20))
         pause(3)
         mark("board after the revive")
-        if waitForPlan() { play("stuck") }
-        _ = waitForPanel("fail", seconds: 30)
+        keep("board-after-revive")
+        pourOnBoard([[6, 10]])
+        XCTAssertTrue(waitForPanel("fail", seconds: 25))
         mark("stuck again, fail panel after the revive")
         pause(3)
         keep("fail-after-revive")
@@ -147,6 +149,16 @@ final class ReviewVideos: XCTestCase {
         pause(4)
         mark("level starts again")
         stopRecording()
+    }
+
+    /// Moves by jar number, with the places the board has right now.
+    private func pourOnBoard(_ moves: [[Int]]) {
+        for move in moves {
+            let jars = (json("board.json")?["jars"] as? [[Double]] ?? []).map { CGPoint(x: $0[0], y: $0[1]) }
+            guard jars.indices.contains(move[0]), jars.indices.contains(move[1]) else { return note("NO JAR \(move)") }
+            taps([jars[move[0]], jars[move[1]]], every: 0.28)
+            pause(0.45)
+        }
     }
 
     func test06_Modes() {
@@ -179,9 +191,14 @@ final class ReviewVideos: XCTestCase {
         pause(4)
         press("12 more moves")
         mark("12 more moves with a video (stand-in ad)")
-        pause(5)
-        if waitForPlan() { play("stuck") }
-        _ = waitForPanel("over", seconds: 40)
+        _ = waitForPanel("none", seconds: 20)
+        pause(2)
+        // One ghost to and fro between the last two jars: every move burns wax until the candle is out.
+        let last = (json("board.json")?["jars"] as? [[Double]] ?? []).count - 1
+        for turn in 0..<70 where !events(from: eventsRead).contains(where: { $0.contains(" panel over") }) {
+            pourOnBoard([turn % 2 == 0 ? [last - 1, last] : [last, last - 1]])
+        }
+        _ = waitForPanel("over", seconds: 20)
         mark("game over again")
         pause(3)
         press("Home")
@@ -412,6 +429,8 @@ final class ReviewVideos: XCTestCase {
     }
 
     private func closeWhateverIsOnTop(_ tries: Int) {
+        // Stand-in ads close by themselves.
+        guard !app.launchArguments.contains("-preview"), !app.launchArguments.contains("-testSave") else { return }
         let refuse = springboard.alerts.buttons["Ask App Not to Track"]
         if refuse.exists {
             mark("tracking question")

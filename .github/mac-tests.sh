@@ -68,6 +68,9 @@ screens)
 record)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes test08_Stress test07_AllMenus; do play $t; done ;;
+fix)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
+  for t in test05_FailAndRevive test06_Modes; do play $t; done ;;
 live)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in test01_FirstStart test02_AdsLevels4To20 testExtra_RealStates; do play $t; done ;;
