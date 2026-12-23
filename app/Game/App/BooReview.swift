@@ -3,6 +3,7 @@ import QuartzCore
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
+import UserMessagingPlatform
 
 /// Review capture only, never in a Release build. `-review <folder>` writes what the app does to files there, so a
 /// test can play with real touches without asking the slow accessibility service where the jars are:
@@ -37,6 +38,16 @@ enum BooReview {
         guard folder != nil, meter == nil else { return }
         meter = ReviewMeter()
         event("launch \(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))")
+        for seconds in [0.5, 7.0] {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                let info = ConsentInformation.shared, saved = UserDefaults.standard
+                event("consent state status=\(info.consentStatus.rawValue) can=\(info.canRequestAds) "
+                    + "asked=\(saved.bool(forKey: "consent_flow_finished")) "
+                    + "gdpr=\(saved.object(forKey: "IABTCF_gdprApplies") ?? "-") "
+                    + "purposes=\((saved.string(forKey: "IABTCF_PurposeConsents") ?? "-").prefix(12))")
+            }
+        }
         ConsoleAnalytics.mirror = { line in
             if line.hasPrefix("level_started") { BooReview.level = String(line.dropFirst(14)) }
             BooReview.event("analytics \(line)" + (line.hasPrefix("ad_") ? " [\(BooReview.level)]" : ""))

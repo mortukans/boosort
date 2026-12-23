@@ -1,1 +1,1 @@
-tests
+list testR02_ConsentOnce testR02_ConsentAfterUpdate

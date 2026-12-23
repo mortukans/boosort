@@ -347,4 +347,24 @@ extension ReviewVideos {
         pause(3); press("Get double"); pause(1); keep("B-030-1-waiting"); pause(6); keep("B-030-2-no-video")
         press("Collect"); pause(0.8); keep("B-056-coins-message")
     }
+
+    // MARK: Google's form is asked once
+
+    /// Real first start, the form is answered after level 3, then the app is started again four times.
+    func testR02_ConsentOnce() {
+        test01_FirstStart()
+        for round in 1...4 { relaunch("same install, start \(round)") }
+    }
+
+    /// A second test run installs the app again over the old one, like an update.
+    func testR02_ConsentAfterUpdate() { relaunch("after an update") }
+
+    private func relaunch(_ what: String) {
+        app.terminate(); pause(1)
+        launch([], keepsLog: true); pause(9)
+        let states = events(from: 0).filter { $0.contains("consent state") }.suffix(2)
+        let isKept = states.last?.contains("asked=true") == true && states.last?.contains("status=2") == false
+            && states.last?.contains("status=1") == false
+        check("CONSENT", isKept, "\(what): " + states.joined(separator: " / "))
+    }
 }
