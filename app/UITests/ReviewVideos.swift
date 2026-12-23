@@ -419,13 +419,18 @@ final class ReviewVideos: XCTestCase {
             refuse.tap()
             return
         }
-        if tries == 1 { mark("full-screen ad"); keep("ad-\(clip?.name ?? "adlog")-\(eventsRead)") }
+        if tries == 1 { mark("full-screen ad") }
+        keep("ad-\(clip?.name ?? "adlog")-\(eventsRead)-\(tries)")
         let close = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[c] 'close' OR identifier CONTAINS[c] 'close'")).firstMatch
-        if close.exists, close.frame.width > 0 {
+        // The button of Google's test ads is in one of the top corners, and not always known to the accessibility tree.
+        let corners = [CGPoint(x: 366, y: 72), CGPoint(x: 24, y: 72), CGPoint(x: 366, y: 40), CGPoint(x: 24, y: 40),
+                       CGPoint(x: 366, y: 96), CGPoint(x: 24, y: 96)]
+        if tries % 2 == 1, close.exists, close.frame.width > 0 {
+            note("close button at \(close.frame) \(close.label)")
             tap(CGPoint(x: close.frame.midX, y: close.frame.midY))
-        } else if tries > 2 {
-            tap(tries % 2 == 0 ? CGPoint(x: 366, y: 72) : CGPoint(x: 24, y: 72))
+        } else if tries > 1 {
+            tap(corners[(tries / 2 - 1) % corners.count])
         }
         note("tried to close an ad (\(tries)), close button found: \(close.exists)")
     }

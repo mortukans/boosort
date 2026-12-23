@@ -67,7 +67,10 @@ screens)
   bash $S/shots.sh $S/screens-other.txt out/screens/440 | tee out/shots-440.log ;;
 record)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
-  for t in test01_FirstStart test02_AdsLevels4To20 test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes test08_Stress test07_AllMenus; do play $t; done ;;
+  for t in test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes test08_Stress test07_AllMenus; do play $t; done ;;
+live)
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
+  for t in test01_FirstStart test02_AdsLevels4To20; do play $t; done ;;
 bugs)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in $(grep -oE "func testBug[A-Za-z0-9_]+" app/UITests/ReviewBugs.swift | awk '{print $2}'); do play $t; done ;;
@@ -80,6 +83,13 @@ tests)
     -skip-testing:BooSortUITests/ReviewVideos 2>&1 | tee out/tests.txt
   [ "${PIPESTATUS[0]}" = 0 ] || FAILED="tests" ;;
 esac
+# Raw recordings are too large for the upload: 720 pixels wide, 30 frames per second, same speed, nothing cut.
+sleep 2
+for v in out/video/*.mp4; do
+  [ -f "$v" ] || continue
+  echo "$(basename "$v") source: $(ffprobe -v error -show_entries stream=width,height,avg_frame_rate,nb_frames:format=duration -of csv=p=0 "$v" | tr '\n' ' ')" >> out/video-source.txt
+  ffmpeg -nostdin -loglevel error -y -i "$v" -vf "fps=30,scale=720:-2" -c:v libx264 -preset fast -crf 26 -pix_fmt yuv420p -movflags +faststart -an "$v.tmp.mp4" && mv "$v.tmp.mp4" "$v"
+done
 [ -d $F ] && cp -R $F out/review
 [ -f out/console-full.txt ] && gzip -9 out/console-full.txt
 mkdir -p out/crashes; find ~/Library/Logs/DiagnosticReports -iname "*BooSort*" -newer out/BUILD-INFO.txt -exec cp {} out/crashes/ \; 2>/dev/null
