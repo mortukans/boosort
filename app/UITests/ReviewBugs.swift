@@ -125,10 +125,11 @@ extension ReviewVideos {
 
     /// Hint on a board that cannot be won any more: only the board area gets dark.
     func testBug08_NoWayOutOffer() {
-        guard open(30, ["-stuckPlan"]) else { return XCTFail("no board") }
+        guard open(70) else { return XCTFail("no board") }
         record("bug-no-way-out-offer")
-        // All but the last moves of a way to get stuck: usually already lost.
-        play("stuck", first: max(1, (plan()?.stuck.count ?? 2) - 1))
+        pause(1)
+        // After these moves level 70 cannot be won any more, but ghosts can still move (found with engine.js).
+        pourOnBoard([[4, 7], [4, 6], [5, 8]])
         pause(2)
         press("Hint"); pause(6)
         keep("bug-no-way-out-offer")
@@ -185,7 +186,7 @@ extension ReviewVideos {
         keep("bug-gift-double-no-video")
         stopRecording()
         launch(["-preview", "-noAds", "-shot", "level-30", "-panel", "fail"], keepsLog: false)
-        pause(4); press("Extra jar"); pause(2)
+        pause(4); keep("state-fail-before-tap"); press("Extra jar"); pause(2)
         keep("state-no-video-fail")
         launch(["-preview", "-noAds", "-shot", "need-more"], keepsLog: false)
         pause(4); press("Watch for one"); pause(2)

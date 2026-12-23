@@ -152,7 +152,7 @@ final class ReviewVideos: XCTestCase {
     }
 
     /// Moves by jar number, with the places the board has right now.
-    private func pourOnBoard(_ moves: [[Int]]) {
+    func pourOnBoard(_ moves: [[Int]]) {
         for move in moves {
             let jars = (json("board.json")?["jars"] as? [[Double]] ?? []).map { CGPoint(x: $0[0], y: $0[1]) }
             guard jars.indices.contains(move[0]), jars.indices.contains(move[1]) else { return note("NO JAR \(move)") }
