@@ -1,18 +1,28 @@
-01-splash|-shot splash|10
-03-tutorial-2|-shot level-2|10
-05-home|-shot home|10
-06-map|-shot map|10
-08-play-late|-shot level-290|12
-10-pause|-shot level-56 -panel pause|10
-11-how-to-play|-shot how-to-play|10
-12-win|-shot level-24 -panel win|10
-13-fail|-shot level-30 -panel fail|10
-17-endless-play|-shot endless-play|12
-19-house-room|-shot house|10
-20-families|-shot families|10
-23-shop|-shot shop|12
-24-pass|-shot pass|12
-25-settings|-shot settings|10
-level-001|-shot level-1|8
-level-140|-shot level-140|8
-level-300|-shot level-300|10
+01-splash|-shot splash|7
+02-tutorial-1|-shot level-1|7
+03-tutorial-2|-shot level-2|7
+04-tutorial-3|-shot level-3|7
+05-home|-shot home|7
+06-map|-shot map|7
+07-play|-shot level-56|7
+08-play-late|-shot level-290|7
+09-new-twist|-shot level-31 -panel new-twist|7
+10-pause|-shot level-56 -panel pause|7
+11-how-to-play|-shot how-to-play|7
+12-win|-shot level-24 -panel win|7
+13-fail|-shot level-30 -panel fail|7
+14-need-more|-shot need-more|7
+15-daily|-shot daily|7
+16-endless|-shot endless|7
+17-endless-play|-shot endless-play|7
+18-endless-over|-shot endless-over|7
+19-house-room|-shot house|7
+20-families|-shot families|7
+21-family-card|-shot family-card|7
+22-gift|-shot gift|7
+23-shop|-shot shop|7
+24-pass|-shot pass|7
+25-settings|-shot settings|7
+level-140|-shot level-140|7
+level-300|-shot level-300|7
+state-map-300-won|-shot map -finished 300|7

@@ -53,16 +53,21 @@ smoke)
   bash $S/shots.sh /tmp/boosort-smoke-$$.txt out/screens/390; rm -f /tmp/boosort-smoke-$$.txt
   startrecorder; play test08_Stress ;;
 screens)
+  LARGE='05-home|-shot home|6
+11-how-to-play|-shot how-to-play|6
+12-win|-shot level-24 -panel win|6
+13-fail|-shot level-30 -panel fail|6
+23-shop|-shot shop|6
+25-settings|-shot settings|6'
   newsim 390 iPhone-16e iPhone-17e iPhone-14
+  # The launch screen: pictures of the first two seconds after a cold start.
+  mkdir -p out/screens/launch
+  xcrun simctl launch "$UDID" $BUNDLE >/dev/null & for i in 1 2 3 4 5 6; do xcrun simctl io "$UDID" screenshot "out/screens/launch/$i.png" >/dev/null 2>&1; done; wait $!
   bash $S/shots.sh $S/screens-390.txt out/screens/390 | tee out/shots-390.log
-  xcrun simctl ui "$UDID" content_size accessibility-extra-large
-  printf '%s\n' 'large-text-how-to-play|-shot how-to-play|8' 'large-text-settings|-shot settings|8' 'large-text-play|-shot level-56|8' 'large-text-win|-shot level-24 -panel win|8' > out/large.txt
-  bash $S/shots.sh out/large.txt out/screens/large-text; rm -f out/large.txt
-  xcrun simctl ui "$UDID" content_size large
-  xcrun simctl terminate "$UDID" $BUNDLE; xcrun simctl launch "$UDID" $BUNDLE -preview -shot level-12 -autoplay; sleep 3
-  mkdir -p out/screens/burst; for i in $(seq -w 1 45); do xcrun simctl io "$UDID" screenshot "out/screens/burst/$i.png" >/dev/null 2>&1; done
   newsim 375 iPhone-SE-3rd-generation
   bash $S/shots.sh $S/screens-other.txt out/screens/375 | tee out/shots-375.log
+  xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
+  echo "$LARGE" > out/large.txt; bash $S/shots.sh out/large.txt out/screens/375-largest-text; rm -f out/large.txt
   newsim 440 iPhone-17-Pro-Max iPhone-16-Pro-Max
   bash $S/shots.sh $S/screens-other.txt out/screens/440 | tee out/shots-440.log ;;
 record)
