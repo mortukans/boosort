@@ -115,10 +115,16 @@ final class ConsentManager: ObservableObject {
         // Only a real answer counts, and never more than 5 seconds: the player may be waiting on "Next".
         didUpdateInfo = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let answer = OneAnswer<Bool>(continuation)
-            ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { error in
+            #if DEBUG
+            // Review: Google never answers, as with a very bad connection.
+            let isSilent = ProcessInfo.processInfo.arguments.contains("-consentSilent")
+            #else
+            let isSilent = false
+            #endif
+            if !isSilent { ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { error in
                 let isGood = error == nil
                 Task { @MainActor in answer.give(isGood) }
-            }
+            } }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 answer.give(false)

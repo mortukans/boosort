@@ -609,7 +609,8 @@ struct BooBoardView: View {
                 #if DEBUG
                 .onChange(of: model.revision) { _, _ in
                     if let scene = model.scene {
-                        BooReview.board(scene, area: geometry.frame(in: .global), session: session)
+                        BooReview.board(scene, area: geometry.frame(in: .global), session: session,
+                                        wax: model.wax, score: model.score, undos: model.undosLeft)
                     }
                 }
                 #endif

@@ -80,6 +80,10 @@ live)
 bugs)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in $(grep -oE "func testBug[A-Za-z0-9_]+" app/UITests/ReviewBugs.swift | awk '{print $2}'); do play $t; done ;;
+list)
+  # Second word and after in mac-part.txt: the tests to run.
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
+  for t in $(awk 'NR==1{$1=""; print}' .github/mac-part.txt); do play $t; done ;;
 extra)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)

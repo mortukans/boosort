@@ -8,7 +8,7 @@ final class ReviewVideos: XCTestCase {
     var app: XCUIApplication!
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     var lastPlan = 0
-    private var eventsRead = 0
+    var eventsRead = 0
     private var clip: (name: String, start: Date)?
 
     override func setUp() {
@@ -205,6 +205,7 @@ final class ReviewVideos: XCTestCase {
         // One ghost to and fro between the last two jars: every move burns wax until the candle is out.
         let last = (json("board.json")?["jars"] as? [[Double]] ?? []).count - 1
         for turn in 0..<70 where !events(from: eventsRead).contains(where: { $0.contains(" panel over") }) {
+            if turn == 0 { pause(0.5) }
             pourOnBoard([turn % 2 == 0 ? [last - 1, last] : [last, last - 1]])
             if turn > 34 { pause(1.2) }   // the panel comes soon: do not tap into it
         }
@@ -350,8 +351,11 @@ final class ReviewVideos: XCTestCase {
         mark("tutorial, level 1")
         lastPlan = plan()?.id ?? 0
         for jar in [0, 2, 1, 0, 2, 1] {
+            // B-004: taps beside the jars at every step must not disturb the guide.
+            taps([CGPoint(x: 195, y: 190), CGPoint(x: 20, y: 600)], every: 0.25)
+            pause(0.6)
             tap(jars[jar])
-            pause(1.4)
+            pause(1.2)
         }
     }
 
@@ -379,7 +383,7 @@ final class ReviewVideos: XCTestCase {
         var stuck: [[Int]] = []
     }
 
-    private func json(_ name: String) -> [String: Any]? {
+    func json(_ name: String) -> [String: Any]? {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
@@ -391,7 +395,7 @@ final class ReviewVideos: XCTestCase {
                     win: made["win"] as? [[Int]] ?? [], stuck: made["stuck"] as? [[Int]] ?? [])
     }
 
-    private func board() -> (level: Int, moves: Int) {
+    func board() -> (level: Int, moves: Int) {
         let now = json("board.json")
         return (now?["level"] as? Int ?? -1, now?["moves"] as? Int ?? -1)
     }
@@ -496,24 +500,46 @@ final class ReviewVideos: XCTestCase {
         return isBlue && paper.0 > 235 && paper.1 > 235 && paper.2 > 235
     }
 
-    private func next(_ what: String) {
+    func next(_ what: String) {
         _ = waitForPanel("win", seconds: 120)
         mark(what)
-        pause(2.5)
-        if events(from: 0).suffix(4).contains(where: { $0.contains("sheet pass-auto") }) {
-            mark("the pass screen opens by itself")
+        pause(3.4)
+        if events(from: 0).suffix(5).contains(where: { $0.contains("sheet pass-auto") }) {
+            mark("the pass screen opens by itself, after the stars")
+            keep("pass-after-third-ad")
             pause(2)
             press("Close")
-            pause(1)
+            pause(1.2)
+            keep("win-panel-after-pass")
+            mark("back on the win panel")
         }
+        let before = events(from: 0).count
         press("Next")
+        answerQuestions(from: before)
+    }
+
+    /// After Next on level 3: Google's form and the tracking question, until the next screen is there.
+    func answerQuestions(from index: Int, seconds: Double = 20) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if events(from: index).contains(where: { $0.contains(" route ") }) { return }
+            if app.state == .runningForeground, isPrivacyForm() {
+                mark("privacy form of Google, after Next. Answered with Do not consent")
+                keep("privacy-form")
+                pause(1.5)
+                tap(CGPoint(x: 195, y: 657))
+                pause(1.5)
+            }
+            pause(0.3)
+        }
+        note("NO NEW SCREEN after Next, \(Int(seconds)) s")
     }
 
     // MARK: Touches
 
     func tap(_ point: CGPoint) { taps([point], every: 0) }
 
-    private func taps(_ points: [CGPoint], every: Double) {
+    func taps(_ points: [CGPoint], every: Double) {
         let values = points.map { NSValue(cgPoint: $0) }
         let times = points.indices.map { NSNumber(value: Double($0) * every) }
         if ReviewTouch.tapPoints(values, times: times) { return }

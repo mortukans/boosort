@@ -70,7 +70,7 @@ enum BooReview {
     private static var planID = 0
     private static var work: Task<Void, Never>?
 
-    static func board(_ scene: BooBoardScene, area: CGRect, session: PlaySession) {
+    static func board(_ scene: BooBoardScene, area: CGRect, session: PlaySession, wax: Int, score: Int, undos: Int) {
         guard folder != nil, area.width > 0 else { return }
         let jars: [[Double]] = scene.jarRects.map {
             [Double(area.minX + $0.midX), Double(area.minY + area.height - $0.midY)]
@@ -78,7 +78,8 @@ enum BooReview {
         let state = scene.state
         write("board.json", [
             "mode": session.mode.rawValue, "level": session.level, "moves": state.moves, "freed": state.freed.count,
-            "over": scene.isOver, "jars": jars
+            "over": scene.isOver, "jars": jars, "heights": state.jars.map { $0.done ? 4 : $0.g.count },
+            "wax": wax, "score": score, "undos": undos
         ])
         if planned.contains(state) { return }
         planned = [state]
