@@ -200,9 +200,8 @@ extension ReviewVideos {
         press("Daily Haunt"); pause(1.5); press("Play tonight's puzzle")
         if waitForPlan() {
             pause(1); playToTheEnd(); _ = waitForPanel("win", seconds: 40); pause(2.5); keep("state-daily-won")
-            press("Continue", orContains: "Next"); pause(2); keep("state-after-daily")
-            press("Not now", orContains: "Not now"); pause(1.5)
-            if place(of: "Daily Haunt") != nil { press("Daily Haunt"); pause(2) }
+            press("Home"); pause(2.5)
+            press("Daily Haunt"); pause(2.5)
             keep("state-daily-solved")
         }
         launch(["-testSave", "-fresh", "-atLevel", "300"], keepsLog: false)

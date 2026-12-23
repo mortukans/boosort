@@ -70,7 +70,7 @@ record)
   for t in test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes test08_Stress test07_AllMenus; do play $t; done ;;
 live)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
-  for t in test01_FirstStart test02_AdsLevels4To20; do play $t; done ;;
+  for t in test01_FirstStart test02_AdsLevels4To20 testExtra_RealStates; do play $t; done ;;
 bugs)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in $(grep -oE "func testBug[A-Za-z0-9_]+" app/UITests/ReviewBugs.swift | awk '{print $2}'); do play $t; done ;;

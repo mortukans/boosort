@@ -419,7 +419,20 @@ final class ReviewVideos: XCTestCase {
             refuse.tap()
             return
         }
-        if tries == 1 { mark("full-screen ad") }
+        if app.state != .runningForeground {
+            note("an ad opened another app, back to the game")
+            app.activate()
+            return
+        }
+        if isPrivacyForm() {
+            mark("privacy form of Google (EU), answered with Do not consent")
+            keep("privacy-form")
+            pause(2)
+            tap(CGPoint(x: 195, y: 657))
+            pause(1)
+            return
+        }
+        mark("full-screen ad, try \(tries) to close it")
         keep("ad-\(clip?.name ?? "adlog")-\(eventsRead)-\(tries)")
         let close = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[c] 'close' OR identifier CONTAINS[c] 'close'")).firstMatch
@@ -433,6 +446,25 @@ final class ReviewVideos: XCTestCase {
             tap(corners[(tries / 2 - 1) % corners.count])
         }
         note("tried to close an ad (\(tries)), close button found: \(close.exists)")
+    }
+
+    /// Google's form is a web page: white, with two blue buttons. Read from the picture, the accessibility tree is slow there.
+    private func isPrivacyForm() -> Bool {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return false }
+        func color(_ x: CGFloat, _ y: CGFloat) -> (Int, Int, Int) {
+            let scale = CGFloat(image.width) / 390
+            var pixel = [UInt8](repeating: 0, count: 4)
+            guard let one = image.cropping(to: CGRect(x: x * scale, y: y * scale, width: 1, height: 1)) else { return (0, 0, 0) }
+            pixel.withUnsafeMutableBytes { buffer in
+                CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                    .draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
+        }
+        let button = color(70, 657), other = color(70, 602), paper = color(195, 630)
+        let isBlue = button.2 > 180 && button.0 < 80 && other.2 > 180 && other.0 < 80
+        return isBlue && paper.0 > 235 && paper.1 > 235 && paper.2 > 235
     }
 
     private func next(_ what: String) {
