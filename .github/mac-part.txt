@@ -1,1 +1,1 @@
-list testR02_A7_FastTaps testR02_ExtraJarBeforeFirstMove
+tests
