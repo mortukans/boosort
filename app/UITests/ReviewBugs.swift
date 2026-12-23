@@ -164,6 +164,7 @@ extension ReviewVideos {
     /// After level 300: Next opens All Night Long, Back opens level 300 again.
     func testBug11_BackAfterLevel300() {
         guard open(300) else { return XCTFail("no board") }
+        pause(2)
         playToTheEnd()
         _ = waitForPanel("win", seconds: 90)
         record("bug-back-after-300")

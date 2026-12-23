@@ -70,7 +70,7 @@ record)
   for t in test03_NewRules test04_HardLevel test05_FailAndRevive test06_Modes test08_Stress test07_AllMenus; do play $t; done ;;
 fix2)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
-  for t in test05_FailAndRevive test06_Modes testBug08_NoWayOutOffer testBug11_BackAfterLevel300 testBug12_GiftDoubleSilent; do play $t; done ;;
+  for t in test05_FailAndRevive testBug11_BackAfterLevel300; do play $t; done ;;
 fix)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in test05_FailAndRevive test06_Modes; do play $t; done ;;

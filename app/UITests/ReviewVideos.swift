@@ -148,7 +148,8 @@ final class ReviewVideos: XCTestCase {
         pause(3)
         mark("board after the revive")
         keep("board-after-revive")
-        pourOnBoard([[6, 10]])
+        // The first jar of the lower shelf into the new, last one (places on a 390 point screen).
+        taps([CGPoint(x: 42, y: 515), CGPoint(x: 343, y: 515)], every: 0.4)
         XCTAssertTrue(waitForPanel("fail", seconds: 25))
         mark("stuck again, fail panel after the revive")
         pause(3)
