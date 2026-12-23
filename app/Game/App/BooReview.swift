@@ -106,10 +106,11 @@ enum BooReview {
         }
     }
 
-    /// Random legal moves until nothing useful is left: the shortest of many tries.
+    /// Random legal moves until nothing useful is left: the shortest way found in 3 seconds.
     nonisolated static func wayToGetStuck(_ start: BooState) -> [BooMove] {
         var best: [BooMove] = []
-        for _ in 0..<600 {
+        let end = Date().addingTimeInterval(3)
+        while Date() < end {
             var state = start
             var path: [BooMove] = []
             while path.count < 60, best.isEmpty || path.count < best.count {
@@ -118,7 +119,8 @@ enum BooReview {
                 state = next
                 path.append(move)
                 if BooEngine.isWin(state) { path = []; break }
-                if BooEngine.isStuck(state) {
+                // isStuck is slow in Debug: only ask when hardly any move is left.
+                if BooEngine.moves(state).filter({ !BooEngine.isPointless(state, $0) }).count <= 2, BooEngine.isStuck(state) {
                     if best.isEmpty || path.count < best.count { best = path }
                     break
                 }
