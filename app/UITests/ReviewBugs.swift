@@ -230,4 +230,23 @@ extension ReviewVideos {
         stopRecording()
         note("events: " + events(from: 0).suffix(8).joined(separator: " // "))
     }
+
+    /// Ad decision when level 2 is played again by someone who has finished level 20 (test save, stand-in ads).
+    func testExtra_ReplayLevel2() {
+        launch(["-testSave", "-fresh", "-atLevel", "21"], keepsLog: false)
+        pause(3); tap(CGPoint(x: 195, y: 633)); pause(2)
+        press("Map"); pause(2)
+        let button = app.buttons["Level 2"].firstMatch
+        for _ in 0..<16 where !(button.exists && button.frame.midY > 130 && button.frame.midY < 720) {
+            _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 600), to: CGPoint(x: 195, y: 250), seconds: 0.4)
+            pause(1)
+        }
+        keep("map-at-level-2")
+        press("Level 2")
+        if waitForBoard(level: 2) {
+            pause(1.5); playToTheEnd(); _ = waitForPanel("win", seconds: 40); pause(2); keep("replay-level-2-won")
+        }
+        let log = events(from: 0).joined(separator: "\n")
+        try? log.write(toFile: "/tmp/boosort-review/replay-events.log", atomically: true, encoding: .utf8)
+    }
 }
