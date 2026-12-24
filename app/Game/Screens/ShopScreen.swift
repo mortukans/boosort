@@ -162,7 +162,7 @@ private struct BooShopBody: View {
                         .font(theme.font(.bodyBold, size: 17))
                         .foregroundStyle(theme.color(.text))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.55)
                     Text(L("shop.noads.sub"))
                         .font(theme.font(.body, size: 14))
                         .foregroundStyle(theme.color(.textSoft))
