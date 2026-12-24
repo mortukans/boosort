@@ -133,7 +133,7 @@ tests)
   newsim 375 iPhone-SE-3rd-generation
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   printf '23-shop|-shot shop|6\n25-settings|-shot settings|6\n23-shop-12500-coins|-shot shop -coins 12500|6\n19-house-12500-coins|-shot house -coins 12500|6\n05-home|-shot home|6\n20-families-12500-coins|-shot families -coins 12500|6\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375-largest-text; rm -f out/l.txt
-  printf '02-tutorial-1|-shot level-1|6\n05-home|-shot home|6\n06-map|-shot map|6\n19-house-room|-shot house-room|6\n12-win|-shot level-24 -panel win|6\n23-shop|-shot shop|6\n24-pass|-shot pass|6\n25-settings|-shot settings|6\nstate-map-300-won|-shot map -finished 300|6\nstate-map-end|-shot map -finished 299|6\nstate-map-new-player|-shot map -finished 0|6\n' > out/l.txt
+  printf '02-tutorial-1|-shot level-1|6\n05-home|-shot home|6\n06-map|-shot map|6\n19-house-room|-shot house|6\n12-win|-shot level-24 -panel win|6\n23-shop|-shot shop|6\n24-pass|-shot pass|6\n25-settings|-shot settings|6\nstate-map-300-won|-shot map -finished 300|6\nstate-map-end|-shot map -finished 299|6\nstate-map-new-player|-shot map -finished 0|6\n' > out/l.txt
   xcrun simctl ui "$UDID" content_size large; bash $S/shots.sh out/l.txt out/screens/375
   newsim 440 iPhone-17-Pro-Max iPhone-16-Pro-Max; bash $S/shots.sh out/l.txt out/screens/440
   newsim 390 iPhone-16e iPhone-17e iPhone-14; bash $S/shots.sh out/l.txt out/screens/390; rm -f out/l.txt
