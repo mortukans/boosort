@@ -470,7 +470,8 @@ struct BooWinPanel: View {
                     roomBar.padding(.vertical, 14)
                 }
                 VStack(spacing: 10) {
-                    Button(action: onNext) { Text(info.isDaily ? L("btn.home") : L("btn.next")) }
+                    // Not a bare Text: after the pass closed, iOS gave VoiceOver an old place for this button, 195 points too high (R02).
+                    Button(action: onNext) { BPButtonLabel(text: info.isDaily ? L("btn.home") : L("btn.next")) }
                         .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 66))
                     if info.coins > 0 && !didDouble {
                         Button(action: onDouble) { BPButtonLabel(text: L("win.double"), icon: "icon_video") }

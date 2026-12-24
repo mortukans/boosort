@@ -37,8 +37,10 @@ private struct BooPassBody: View {
             MoneyBackground(image: "bg_tower", shade: 0.5)
             GeometryReader { geometry in
                 let small = geometry.size.height < 700
+                // 390 x 844: with prices everything up to the links must fit in the first view (R01 B-049).
+                let tight = geometry.size.height < 800
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: small ? 8 : 12) {
+                    VStack(spacing: tight ? 8 : 12) {
                         hero(small: small)
                         VStack(spacing: 2) {
                             Text(L("pass.title"))
@@ -67,13 +69,13 @@ private struct BooPassBody: View {
                                 .foregroundStyle(theme.moneyColor("colors.gold", Color.yellow))
                                 .underline()
                                 .multilineTextAlignment(.center)
-                                .frame(minHeight: 44)
+                                .frame(minHeight: tight ? 30 : 44)
                         }
                         links
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 56)
-                    .padding(.bottom, 20)
+                    .padding(.top, tight ? 14 : 56)
+                    .padding(.bottom, tight ? 4 : 20)
                     .frame(maxWidth: 440)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: geometry.size.height)
@@ -139,7 +141,8 @@ private struct BooPassBody: View {
                         Text(L(rows[index].1))
                             .font(theme.font(.bodyBold, size: small ? 15 : 17))
                             .foregroundStyle(theme.color(.text))
-                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                 }
             }

@@ -49,6 +49,21 @@ final class AdDirector: ObservableObject {
             .store(in: &watchers)
     }
 
+    /// While an ad is on the screen the save already says it was shown, so closing the app during the ad does not bring
+    /// the next one early (R02). `saveLedger()` after the ad writes what really happened.
+    private func saveAsShown(_ kind: FullScreenAdKind) {
+        guard ads.isReady(kind) else { return }
+        let now = history
+        let time = Date().timeIntervalSince1970
+        switch kind {
+        case .interstitial: history.recordInterstitial(at: time)
+        case .rewarded: history.recordRewarded(at: time)
+        case .appOpen: history.recordAppOpen(at: time)
+        }
+        saveLedger()
+        history = now
+    }
+
     private func saveLedger() {
         var ledger = AdLedger()
         ledger.interstitialsShown = interstitialsShown
@@ -114,6 +129,7 @@ final class AdDirector: ObservableObject {
             analytics.log(.adSkipped(kind: FullScreenAdKind.interstitial.rawValue, reason: reason.rawValue))
             return false
         case .show:
+            saveAsShown(.interstitial)
             let shown = await ads.showInterstitial()
             if shown {
                 history.recordInterstitial(at: Date().timeIntervalSince1970)
@@ -121,6 +137,7 @@ final class AdDirector: ObservableObject {
                 saveLedger()
                 analytics.log(.adShown(kind: FullScreenAdKind.interstitial.rawValue, placement: trigger.rawValue))
             } else {
+                saveLedger()
                 analytics.log(.adNotReady(kind: FullScreenAdKind.interstitial.rawValue))
             }
             return shown
@@ -189,6 +206,7 @@ final class AdDirector: ObservableObject {
     /// Give the reward only for `.earned`. Start it only from a button that names the reward.
     func watchRewarded(_ placement: RewardedPlacement) async -> RewardedOutcome {
         guard AdPacer.rewarded(rules: config.values.ads).shouldShow else { return .notAvailable }
+        saveAsShown(.rewarded)
         let outcome = await ads.showRewarded()
         switch outcome {
         case .earned, .closedEarly:
@@ -197,6 +215,7 @@ final class AdDirector: ObservableObject {
             analytics.log(.adShown(kind: FullScreenAdKind.rewarded.rawValue, placement: placement.rawValue))
             analytics.log(.rewardedFinished(placement: placement.rawValue, earned: outcome == .earned))
         case .notAvailable:
+            saveLedger()
             analytics.log(.adNotReady(kind: FullScreenAdKind.rewarded.rawValue))
         }
         return outcome
@@ -228,12 +247,14 @@ final class AdDirector: ObservableObject {
             rules: config.values.ads
         )
         guard decision.shouldShow else { return }
+        saveAsShown(.appOpen)
         let shown = await ads.showAppOpen()
         if shown {
             history.recordAppOpen(at: Date().timeIntervalSince1970)
             saveLedger()
             analytics.log(.adShown(kind: FullScreenAdKind.appOpen.rawValue, placement: "return"))
         } else {
+            saveLedger()
             analytics.log(.adNotReady(kind: FullScreenAdKind.appOpen.rawValue))
         }
     }
