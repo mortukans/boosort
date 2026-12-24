@@ -506,6 +506,7 @@ extension ReviewVideos {
             playToTheEnd(); _ = waitForPanel("win", seconds: 25); pause(3.2)
             if hasEvent("sheet pass-auto", from: before) {
                 press("Close"); pause(1.5)
+                note("frames: " + app.buttons.allElementsBoundByIndex.map { "\($0.label) \($0.frame.integral)" }.joined(separator: " | "))
                 let next = place(of: "Next") ?? .zero, double = place(of: "Double coins") ?? .zero
                 check("NEXT", abs(double.y - next.y - 78) < 6, "iOS says Next is at \(Int(next.y)), Double coins at \(Int(double.y))")
                 press("Next")
