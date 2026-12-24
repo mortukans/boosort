@@ -17,7 +17,7 @@ final class PlayThroughTests: XCTestCase {
         launch(["-preview", "-shot", "level-12"])
         waitForBoard(jars: 5)
         pour([(3, 4)])
-        XCTAssertTrue(text("1 moves").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("1 move").waitForExistence(timeout: 5))
         app.buttons["Undo"].firstMatch.tap()
         XCTAssertTrue(text("0 moves").waitForExistence(timeout: 5), "undo takes the move back")
 
@@ -38,7 +38,7 @@ final class PlayThroughTests: XCTestCase {
         frames = (0..<6).map { jar($0).frame }
         assertBoardIsDrawn("extra-jar")
         pour([(3, 4)])
-        XCTAssertTrue(text("1 moves").waitForExistence(timeout: 5), "the board still answers")
+        XCTAssertTrue(text("1 move").waitForExistence(timeout: 5), "the board still answers")
     }
 
     func test3_TwistSleep() { winByItself(11) }
