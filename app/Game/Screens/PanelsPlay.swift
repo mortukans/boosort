@@ -427,6 +427,9 @@ struct BPStarsRow: View {
 
 struct BooWinPanel: View {
     @Environment(\.theme) private var theme
+    /// Changes when a screen over the panel (the pass) opens or closes. The buttons are made new then: iOS kept an old
+    /// place of Next for VoiceOver, 195 points too high (R02).
+    var version = 0
     let info: BooWinInfo
     let didDouble: Bool
     let isBusy: Bool
@@ -470,7 +473,6 @@ struct BooWinPanel: View {
                     roomBar.padding(.vertical, 14)
                 }
                 VStack(spacing: 10) {
-                    // Not a bare Text: after the pass closed, iOS gave VoiceOver an old place for this button, 195 points too high (R02).
                     Button(action: onNext) { BPButtonLabel(text: info.isDaily ? L("btn.home") : L("btn.next")) }
                         .buttonStyle(BPButtonStyle(theme: theme, kind: .primary, height: 66))
                     if info.coins > 0 && !didDouble {
@@ -479,6 +481,7 @@ struct BooWinPanel: View {
                     }
                 }
                 .disabled(isBusy)
+                .id(version)
                 BPPanelNote(text: note)
             }
             // Behind the panel and outside its height, so the panel stays in the middle of the screen.

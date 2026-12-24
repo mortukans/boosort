@@ -506,6 +506,7 @@ struct BooPlayRun: View {
             BooTwistPanel(twist: twist) { tap { closeTwist(twist) } }
         case .win(let info):
             BooWinPanel(
+                version: nav.sheet == nil ? 0 : 1,
                 info: info,
                 didDouble: didDouble,
                 isBusy: isBusy,
