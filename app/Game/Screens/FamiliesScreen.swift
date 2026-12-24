@@ -124,6 +124,6 @@ private struct BooFamiliesContent: View {
             .opacity(met ? 1 : 0.8)
         }
         .buttonStyle(BooMetaPressStyle())
-        .accessibilityLabel(met ? "\(L("ghost.\(id)")), \(L("family.freed", n: count))" : L("family.unknown"))
+        .accessibilityLabel(met ? "\(L("ghost.\(id)")), \(L("family.freed", n: count))" + (ready ? ". \(L("a11y.gift"))" : "") : L("family.unknown"))
     }
 }

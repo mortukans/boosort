@@ -96,6 +96,7 @@ struct ShellBackground: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -372,6 +373,7 @@ struct ShellCoinPill: View {
             .overlay(Capsule().stroke(Color(shellHex: 0x9476F0, opacity: 0.55), lineWidth: 2))
         }
         .buttonStyle(ShellPressStyle())
+        .accessibilityLabel(Text(L("a11y.coins", n: economy.coins)))
     }
 }
 
@@ -507,6 +509,7 @@ struct ShellTabBar: View {
         }
         .buttonStyle(ShellPressStyle())
         .accessibilityLabel(Text(L(key)))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

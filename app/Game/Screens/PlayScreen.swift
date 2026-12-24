@@ -451,7 +451,7 @@ struct BooPlayRun: View {
                         startPoint: .top, endPoint: .bottom))
                 )
         } else {
-            Text(L("play.moves", n: hud.moves ?? 0))
+            Text(L(hud.moves ?? 0 == 1 ? "play.moves1" : "play.moves", n: hud.moves ?? 0))
                 .font(theme.font(.bodyBold, size: 15))
                 .foregroundStyle(theme.color(.textSoft))
         }
@@ -483,7 +483,7 @@ struct BooPlayRun: View {
         }
         .padding(.horizontal, 24)
         .frame(height: 38)
-        .accessibilityLabel(L("play.candle", n: wax))
+        .accessibilityLabel(L(wax == 1 ? "play.candle1" : "play.candle", n: wax))
     }
 
     // MARK: Panels

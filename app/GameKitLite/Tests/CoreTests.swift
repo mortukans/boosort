@@ -112,6 +112,37 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(economy.claimFreeCoins(40, perDay: 1, now: yesterday), 0)
     }
 
+    /// R03-02: a clock that was far ahead once must not lock the gifts for months.
+    func testClockOnceFarAheadIsRepaired() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        let today = Date()
+        let far = DayClock.calendar.date(byAdding: .day, value: 90, to: today) ?? today
+        let tomorrow = DayClock.calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: far), 30)
+        XCTAssertEqual(economy.claimFreeCoins(40, perDay: 1, now: far), 40)
+        economy.recordDailyWin(now: far)
+        economy.repairFutureDays(now: today)
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: today), 0)
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: tomorrow), 30)
+        XCTAssertEqual(economy.claimFreeCoins(40, perDay: 1, now: tomorrow), 40)
+        XCTAssertFalse(economy.isNightInThePast(now: today))
+        XCTAssertEqual(economy.recordDailyWin(now: today), 1)
+    }
+
+    /// R03-04: an old night, solved with the clock set back, leaves the streak alone.
+    func testOldNightKeepsTheStreak() {
+        let economy = makeEconomy(SaveStore(folder: makeFolder()))
+        let today = Date()
+        func day(_ back: Int) -> Date { return DayClock.calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        for back in [3, 2, 1, 0] { economy.recordDailyWin(now: day(back)) }
+        XCTAssertEqual(economy.currentStreak(now: today), 4)
+        XCTAssertTrue(economy.isNightInThePast(now: day(20)))
+        economy.recordDailyWin(now: day(20))
+        XCTAssertEqual(economy.currentStreak(now: today), 4)
+        XCTAssertEqual(economy.recordDailyWin(now: day(-1)), 5)
+    }
+
     func testDayNumbers() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Riga"))

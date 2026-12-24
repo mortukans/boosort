@@ -21,7 +21,11 @@ final class ConsentManager: ObservableObject {
     private var isRunning = false
     private var isFinished = false
     private var didUpdateInfo = false
+    /// Google's form is done: the ads may start at every launch.
     private let finishedKey = "consent_flow_finished"
+    /// Apple's question was answered (or is not needed). Apart from the one above: if it was missed, the ads still start
+    /// at the next launch and only the question comes again (R03-14).
+    private let trackingKey = "tracking_question_finished"
 
     /// - Parameter isEnabled: false in previews and UI tests, where no window may appear.
     init(analytics: AnalyticsLogging, isEnabled: Bool, startAds: @escaping () -> Void) {
@@ -40,7 +44,7 @@ final class ConsentManager: ObservableObject {
         let formIsWaiting = ConsentInformation.shared.consentStatus == .required
         let askedBefore = UserDefaults.standard.bool(forKey: finishedKey)
         if ConsentInformation.shared.canRequestAds, !formIsWaiting, askedBefore {
-            isFinished = true
+            isFinished = UserDefaults.standard.bool(forKey: trackingKey)
             start()
         }
     }
@@ -77,9 +81,10 @@ final class ConsentManager: ObservableObject {
 
         if ConsentInformation.shared.canRequestAds {
             // Not asked because the app was not active: the ads start, the question comes next time (R01 B-068).
+            UserDefaults.standard.set(true, forKey: finishedKey)
             if await askTrackingIfUseful() {
                 isFinished = true
-                UserDefaults.standard.set(true, forKey: finishedKey)
+                UserDefaults.standard.set(true, forKey: trackingKey)
             }
             start()
         }
@@ -160,8 +165,8 @@ final class ConsentManager: ObservableObject {
         for _ in 0..<5 {
             try? await Task.sleep(nanoseconds: 600_000_000)
             if UIApplication.shared.applicationState == .active {
-                _ = await ATTrackingManager.requestTrackingAuthorization()
-                return true
+                // iOS may ignore the request when the app stops being active in this moment: then it is asked again.
+                return await ATTrackingManager.requestTrackingAuthorization() != .notDetermined
             }
         }
         return false

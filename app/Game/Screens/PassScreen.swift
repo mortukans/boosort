@@ -336,6 +336,8 @@ private struct BooPassBody: View {
         services.haptics.tap()
         guard store.products[kind] != nil else {
             await store.loadProducts()
+            // Say why there is still no price (R03-18).
+            if store.products[kind] == nil { toast.show(LMoney(store.hasNoProducts ? "shop.closed" : "shop.offline")) }
             return
         }
         switch await store.buy(kind) {
@@ -357,7 +359,7 @@ private struct BooPassBody: View {
         services.audio.play(.button)
         let found = await store.restore()
         if !found, store.wasRestoreCancelled { return }
-        toast.show(found ? L("toast.restored") : LMoney("shop.restore.none"))
+        toast.show(found ? L("toast.restored") : LMoney(store.wasRestoreOffline ? "shop.offline" : "shop.restore.none"))
         if found, store.isPass {
             try? await Task.sleep(nanoseconds: 900_000_000)
             nav.dismissSheet()

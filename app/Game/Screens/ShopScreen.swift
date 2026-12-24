@@ -101,7 +101,9 @@ private struct BooShopBody: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: toast.text)
-        .disabled(store.isPurchasing)
+        // Also while a video is on its way: up to 5 seconds, and it must never open in a level the player went to
+        // in the meantime (R03-10).
+        .disabled(store.isPurchasing || isBusy)
         .onAppear {
             // Back from a try-out level that was left through Pause: the player's own style returns.
             BooPerks.endTryOut(save: save)
@@ -244,7 +246,7 @@ private struct BooShopBody: View {
                 }
                 .buttonStyle(MoneyButtonStyle(theme: theme, kind: .teal, height: 48, fontSize: 18))
                 .disabled(left == 0 || isBusy)
-                .opacity(left == 0 ? 0.5 : 1)
+                .opacity(left == 0 || isBusy ? 0.5 : 1)
                 .accessibilityLabel("\(L("btn.watch")), \(L("gift.coins", n: BooRules.freeCoins))")
             }
         }
@@ -390,6 +392,7 @@ private struct BooShopBody: View {
                 }
                 .buttonStyle(MoneyButtonStyle(theme: theme, kind: .teal, height: 58, fontSize: 21))
                 .disabled(isBusy)
+                .opacity(isBusy ? 0.5 : 1)
                 Button(L("btn.close")) { tryOffer = nil }
                     .font(theme.font(.bodyBold, size: 17))
                     .foregroundStyle(theme.color(.textSoft))
@@ -427,7 +430,7 @@ private struct BooShopBody: View {
             let next = min(300, max(1, save.data.highestLevelFinished + 1))
             nav.play(level: next)
         case .closedEarly:
-            break
+            toast.show(BooPlayCopy.closedEarly)
         case .notAvailable:
             toast.show(LMoney("ad.none"))
         }
@@ -478,7 +481,7 @@ private struct BooShopBody: View {
         tapSound()
         let found = await store.restore()
         if !found, store.wasRestoreCancelled { return }
-        toast.show(found ? L("toast.restored") : LMoney("shop.restore.none"))
+        toast.show(found ? L("toast.restored") : LMoney(store.wasRestoreOffline ? "shop.offline" : "shop.restore.none"))
     }
 
     private func watchForFreeCoins() async {
@@ -495,7 +498,7 @@ private struct BooShopBody: View {
                 toast.show(L("toast.coins", n: paid))
             }
         case .closedEarly:
-            break
+            toast.show(BooPlayCopy.closedEarly)
         case .notAvailable:
             toast.show(LMoney("ad.none"))
         }

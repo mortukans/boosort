@@ -77,6 +77,7 @@ struct BooMetaBackground: View {
             }
         }
         .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 }
 
@@ -237,7 +238,7 @@ struct BooMetaCoinPill: View {
                     .font(theme.font(.display, size: 19))
                     .foregroundColor(theme.booMetaColor("colors.text", 0xFFF6E6))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: true, vertical: false)
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(theme.booMetaColor("colors.button.teal.mid", 0x40DCC6))
@@ -258,6 +259,7 @@ struct BooMetaCoinPill: View {
             )
         }
         .buttonStyle(BooMetaPressStyle())
+        .accessibilityLabel(Text(L("a11y.coins", n: coins)))
     }
 }
 

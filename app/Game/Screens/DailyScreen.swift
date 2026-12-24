@@ -145,5 +145,7 @@ private struct BooDailyContent: View {
                 )
             }
         }
+        // The line below says the same in words: "Night streak: 5".
+        .accessibilityHidden(true)
     }
 }

@@ -6,6 +6,7 @@ final class MockAdsManager: AdsManaging {
     private(set) var isShowingFullScreenAd = false
     var onFullScreenChange: ((Bool) -> Void)?
     var onReadinessChange: (() -> Void)?
+    var onLateAd: ((FullScreenAdKind) -> Void)?
 
     /// Change these to try the other paths.
     var isAdAvailable = true

@@ -203,6 +203,11 @@ struct BooShell: View {
             // Every panel springs in with its sound. The pass is a screen, not a panel (R01 B-060).
             if let sheet = sheet, !isFullScreen(sheet) { services.feel(.panel) }
         }
+        // Not only when Home appears: it may stay open over midnight, or the pass is bought from it (R03-01).
+        .onChange(of: services.today) { if nav.route != .splash { nav.payPassCoins(services) } }
+        .onReceive(services.store.$isPass.removeDuplicates().dropFirst()) { isPass in
+            if nav.route != .splash { nav.payPassCoins(services, isPass: isPass) }
+        }
         .task {
             await services.start()
         }

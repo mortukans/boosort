@@ -193,7 +193,7 @@ struct MoneyCoinPill: View {
             .overlay(Capsule().stroke(theme.moneyColor("colors.line", Color.purple), lineWidth: 2))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(economy.coins)")
+        .accessibilityLabel(Text(L("a11y.coins", n: economy.coins)))
     }
 }
 

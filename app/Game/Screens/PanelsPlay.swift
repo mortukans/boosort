@@ -705,7 +705,7 @@ struct BooEndlessOverPanel: View {
             }
             .frame(height: 170)
             .accessibilityHidden(true)
-            BPPanelText(text: L("over.body", n: info.families))
+            BPPanelText(text: L(info.families == 1 ? "over.body1" : "over.body", n: info.families))
                 .padding(.top, 8)
             HStack(spacing: 30) {
                 number(title: L("over.score"), value: info.score, color: theme.bpColor("colors.gold", Color.yellow))

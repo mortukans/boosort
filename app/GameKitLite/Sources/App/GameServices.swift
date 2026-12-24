@@ -116,6 +116,7 @@ final class GameServices: ObservableObject {
         guard !isStarted else { return }
         isStarted = true
         analytics.log(.appOpened(day: DayClock.dayNumber(of: DayClock.now, installedAt: save.data.installedAt)))
+        economy.repairFutureDays()
         audio.prepare(sounds: gameSounds)
         notifications.reschedule()
         store.start()
@@ -125,7 +126,9 @@ final class GameServices: ObservableObject {
 
     private func refreshToday() {
         let now = DayClock.key(for: DayClock.now)
-        if now != today { today = now }
+        guard now != today else { return }
+        economy.repairFutureDays()
+        today = now
     }
 
     func scenePhaseChanged(to phase: ScenePhase) {

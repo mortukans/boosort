@@ -298,10 +298,57 @@ final class Economy: ObservableObject {
         return alive ? save.data.dailyStreak : 0
     }
 
+    /// The phone's clock is behind a night that was already solved.
+    func isNightInThePast(now: Date = DayClock.now) -> Bool {
+        return DayClock.key(for: now) < (save.data.dailyDoneKeys.max() ?? "")
+    }
+
+    /// Someone set the clock far ahead, took the gifts and set it back: without this nothing would be paid until that
+    /// day. Days later than tomorrow become today (tomorrow is allowed: flying west). Call at the start and on a new day.
+    func repairFutureDays(now: Date = DayClock.now) {
+        let today = DayClock.key(for: now)
+        let limit = DayClock.key(for: DayClock.calendar.date(byAdding: .day, value: 1, to: now) ?? now)
+        save.update { data in
+            if data.lastGiftKey > limit { data.lastGiftKey = today }
+            if data.lastPassGiftKey > limit { data.lastPassGiftKey = today }
+            if data.freeHintsKey > limit { data.freeHintsKey = today }
+            if data.dailyDoneKeys.contains(where: { $0 > limit }) {
+                data.dailyDoneKeys.removeAll { $0 > limit }
+                data.dailyStreak = Economy.streak(endingWith: data.dailyDoneKeys)
+            }
+        }
+        var current = extras
+        if current.freeCoinsKey > limit {
+            current.freeCoinsKey = today
+            save.setValue(current, key: Economy.extrasKey)
+        }
+    }
+
+    /// Nights in a row up to the latest solved one.
+    private static func streak(endingWith keys: [String]) -> Int {
+        let done = Set(keys)
+        guard let latest = keys.max() else { return 0 }
+        let parts = latest.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, var day = DayClock.calendar.date(
+            from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)) else { return 1 }
+        var count = 0
+        while done.contains(DayClock.key(for: day)) {
+            count += 1
+            guard let before = DayClock.calendar.date(byAdding: .day, value: -1, to: day) else { break }
+            day = before
+        }
+        return count
+    }
+
     @discardableResult
     func recordDailyWin(now: Date = DayClock.now) -> Int {
         guard !isDailyDone(now: now) else { return save.data.dailyStreak }
         let today = DayClock.key(for: now)
+        // Clock set back: the night counts as solved, the streak stays as it is.
+        if isNightInThePast(now: now) {
+            save.update { $0.dailyDoneKeys.append(today) }
+            return save.data.dailyStreak
+        }
         let yesterday = DayClock.yesterdayKey(before: now)
         save.update { data in
             data.dailyStreak = data.dailyDoneKeys.contains(yesterday) ? data.dailyStreak + 1 : 1

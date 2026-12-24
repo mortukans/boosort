@@ -100,6 +100,14 @@ final class BooNav: ObservableObject {
         }
     }
 
+    /// The pass holder's 100 coins of the day, once: on Home, on a new day while the game is open, right after buying.
+    func payPassCoins(_ services: GameServices, isPass: Bool? = nil) {
+        let paid = services.economy.claimPassGift(isPass: isPass ?? services.store.isPass)
+        guard paid > 0 else { return }
+        services.feel(.coin)
+        say(L("toast.coins", n: paid))
+    }
+
     func play(level: Int) { go(.play(BooPlayRequest(mode: .journey, level: level))) }
 }
 

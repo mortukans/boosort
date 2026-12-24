@@ -31,6 +31,7 @@ final class AdDirector: ObservableObject {
         self.save = save
         self.analytics = analytics
         ads.onReadinessChange = { [weak self] in self?.updateReadiness() }
+        ads.onLateAd = { [weak self] kind in self?.noteLateAd(kind) }
 
         let ledger = save.value(AdLedger.self, key: AdDirector.ledgerKey) ?? AdLedger()
         interstitialsShown = ledger.interstitialsShown
@@ -47,6 +48,16 @@ final class AdDirector: ObservableObject {
                 BooPerks.passChanged(isPass: isPass, save: save)
             }
             .store(in: &watchers)
+    }
+
+    private func noteLateAd(_ kind: FullScreenAdKind) {
+        let time = DayClock.now.timeIntervalSince1970
+        switch kind {
+        case .interstitial: history.recordInterstitial(at: time)
+        case .rewarded: history.recordRewarded(at: time)
+        case .appOpen: history.recordAppOpen(at: time)
+        }
+        saveLedger()
     }
 
     /// While an ad is on the screen the save already says it was shown, so closing the app during the ad does not bring

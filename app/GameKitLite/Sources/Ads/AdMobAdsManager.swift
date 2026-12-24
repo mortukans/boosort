@@ -8,6 +8,7 @@ final class AdMobAdsManager: AdsManaging {
     private(set) var isShowingFullScreenAd = false
     var onFullScreenChange: ((Bool) -> Void)?
     var onReadinessChange: (() -> Void)?
+    var onLateAd: ((FullScreenAdKind) -> Void)?
 
     private let config: AppConfig
     private let analytics: AnalyticsLogging
@@ -30,11 +31,13 @@ final class AdMobAdsManager: AdsManaging {
     private var bannerView: BannerView?
     private var bannerWidth: CGFloat = 0
     private let bannerRelay = BannerRelay()
+    private var bannerFailed = false
 
     init(config: AppConfig, analytics: AnalyticsLogging) {
         self.config = config
         self.analytics = analytics
-        bannerRelay.onFail = { message in
+        bannerRelay.onFail = { [weak self] message in
+            Task { @MainActor [weak self] in self?.bannerFailed = true }
             analytics.log(.adLoadFailed(kind: "banner", message: message))
         }
     }
@@ -142,7 +145,7 @@ final class AdMobAdsManager: AdsManaging {
                 self?.logPaid(.interstitial, amount: amount, currency: currency)
             }
         }
-        let shown = await present(ad) { relay in
+        let shown = await present(ad, .interstitial) { relay in
             ad.fullScreenContentDelegate = relay
             ad.present(from: TopViewController.find())
         }
@@ -163,7 +166,7 @@ final class AdMobAdsManager: AdsManaging {
                 self?.logPaid(.appOpen, amount: amount, currency: currency)
             }
         }
-        let shown = await present(ad) { relay in
+        let shown = await present(ad, .appOpen) { relay in
             ad.fullScreenContentDelegate = relay
             ad.present(from: TopViewController.find())
         }
@@ -185,7 +188,7 @@ final class AdMobAdsManager: AdsManaging {
             }
         }
         let flag = RewardFlag()
-        let shown = await present(ad) { relay in
+        let shown = await present(ad, .rewarded) { relay in
             ad.fullScreenContentDelegate = relay
             ad.present(from: TopViewController.find(), userDidEarnRewardHandler: {
                 flag.earned = true
@@ -197,7 +200,7 @@ final class AdMobAdsManager: AdsManaging {
     }
 
     /// Shows an ad and waits until it is closed. Always resumes exactly once, also when the SDK fails or stays silent.
-    private func present(_ ad: AnyObject, show: (FullScreenRelay) -> Void) async -> Bool {
+    private func present(_ ad: AnyObject, _ kind: FullScreenAdKind, show: (FullScreenRelay) -> Void) async -> Bool {
         let relay = FullScreenRelay()
         relay.onAppear = { [weak self, weak relay] in
             guard let self = self, let relay = relay else { return }
@@ -207,6 +210,7 @@ final class AdMobAdsManager: AdsManaging {
                 // R01-02: the game went on without it. Stop board and sound while it covers the screen.
                 self.isShowingFullScreenAd = true
                 self.onFullScreenChange?(true)
+                self.onLateAd?(kind)
             }
         }
         relay.onFinish = { [weak self, weak relay] shown in
@@ -287,8 +291,14 @@ final class AdMobAdsManager: AdsManaging {
     /// Set the refresh time (60 seconds is a good start) in the AdMob website, not here.
     private func banner(width: CGFloat, unitID: String) -> BannerView {
         if let existing = bannerView, abs(bannerWidth - width) < 1 {
+            // Offline at the first try: nothing else asks again (R03-12).
+            if bannerFailed {
+                bannerFailed = false
+                existing.load(Request())
+            }
             return existing
         }
+        bannerFailed = false
         let view = BannerView(adSize: bannerSize(width: width))
         view.adUnitID = unitID
         view.rootViewController = TopViewController.find()

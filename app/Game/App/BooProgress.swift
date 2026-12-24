@@ -317,6 +317,10 @@ extension BooProgress {
         guard !services.economy.isDailyDone(now: now) else {
             return BooDailyResult(coins: 0, streak: services.economy.currentStreak(now: now))
         }
+        // Clock set back to an old night: nothing paid and nothing lost (R03-04).
+        if services.economy.isNightInThePast(now: now) {
+            return BooDailyResult(coins: 0, streak: services.economy.recordDailyWin(now: now))
+        }
         let before = services.economy.currentStreak(now: now)
         let streak = services.economy.recordDailyWin(now: now)
         let coins = BooRules.dailyCoins(streakBefore: before)

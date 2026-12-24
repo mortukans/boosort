@@ -235,7 +235,7 @@ private struct BooSettingsBody: View {
     private func restore() async {
         let found = await store.restore()
         if !found, store.wasRestoreCancelled { return }
-        toast.show(found ? L("toast.restored") : LMoney("shop.restore.none"))
+        toast.show(found ? L("toast.restored") : LMoney(store.wasRestoreOffline ? "shop.offline" : "shop.restore.none"))
     }
 
     private func tap() {

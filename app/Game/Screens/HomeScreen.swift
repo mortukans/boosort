@@ -49,11 +49,7 @@ struct BooHomeScreen: View {
             }
         }
         .onAppear {
-            let paid = economy.claimPassGift(isPass: store.isPass)
-            if paid > 0 {
-                services.feel(.coin)
-                nav.say(L("toast.coins", n: paid))
-            }
+            nav.payPassCoins(services)
             if !ShellArt.isStill, let room = BooProgress.takeNewlyLitRoom(services) {
                 newRoom = room
                 services.feel(.candle)
@@ -315,6 +311,7 @@ struct ShellHouseView: View {
                 .position(x: 150 * scale, y: 150 * scale)
         }
         .frame(width: width, height: height, alignment: .topLeading)
+        .accessibilityHidden(true)
     }
 
     private var litRooms: [String] {
@@ -360,10 +357,13 @@ struct ShellHouseView: View {
         for (k, family) in met.enumerated() {
             let room = lit[k % lit.count]
             let slot = k / lit.count
-            guard slot < 3, let rect = ShellHouseData.rooms[room] else { continue }
-            let x = rect.minX + rect.width * (0.22 + 0.28 * CGFloat(slot))
+            guard let rect = ShellHouseData.rooms[room] else { continue }
+            // Everybody who lives in the room, side by side as on the House screen (R03-06).
+            let inRoom = (met.count - k % lit.count + lit.count - 1) / lit.count
+            let cell = rect.width / CGFloat(max(1, inRoom))
+            let x = rect.minX + cell * (CGFloat(slot) + 0.5)
             let y = rect.minY + rect.height * (slot % 2 == 0 ? 0.45 : 0.55)
-            let height = min(rect.height * 0.55, 120)
+            let height = min(rect.height * 0.55, 120, max(78, cell * 1.35))
             let face = k % 3 == 0 ? "happy" : "idle"
             out.append(Placement(id: k, image: ShellArt.ghost(family, pose: "free", face: face),
                                  blink: ShellArt.ghost(family, pose: "free", face: "sleep"),

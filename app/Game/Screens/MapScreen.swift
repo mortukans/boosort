@@ -74,7 +74,7 @@ struct BooMapScreen: View {
 
 /// One line of the map: a chapter card or a level.
 private struct MapEntry: Identifiable {
-    let id: Int
+    let id: String
     let index: Int      // line, from the top
     let level: Int      // 0 for a chapter card
     let chapter: Int
@@ -83,14 +83,17 @@ private struct MapEntry: Identifiable {
     static let all: [MapEntry] = {
         var out: [MapEntry] = []
         for chapter in stride(from: 5, through: 0, by: -1) {
-            out.append(MapEntry(id: 1000 + chapter, index: out.count, level: 0, chapter: chapter))
+            out.append(MapEntry(id: "chapter-\(chapter)", index: out.count, level: 0, chapter: chapter))
             for i in stride(from: 49, through: 0, by: -1) {
                 let n = chapter * 50 + i + 1
-                out.append(MapEntry(id: n, index: out.count, level: n, chapter: chapter))
+                out.append(MapEntry(id: id(of: n), index: out.count, level: n, chapter: chapter))
             }
         }
         return out
     }()
+
+    /// Text, because dots and stars inside a row have the numbers 1 to 5 as ids: scrollTo(3) could find those first.
+    static func id(of level: Int) -> String { return "level-\(level)" }
 
     var height: CGFloat {
         if level == 0 { return MapMetrics.chapterRow }
@@ -199,7 +202,7 @@ private struct MapScroll: View {
         jump = Task { @MainActor in
             for _ in 0..<3 {
                 if Task.isCancelled { return }
-                proxy.scrollTo(level, anchor: UnitPoint(x: 0.5, y: 0.56))
+                proxy.scrollTo(MapEntry.id(of: level), anchor: UnitPoint(x: 0.5, y: 0.56))
                 try? await Task.sleep(nanoseconds: 60_000_000)
             }
             if !Task.isCancelled { isSettled = true }
@@ -319,6 +322,7 @@ private struct MapLevelRow: View {
             Color.clear
             dots
             MapDeco(level: level, x: x, width: width, y: mid, isDone: isDone, freed: freed)
+                .accessibilityHidden(true)
             if isCurrent {
                 ShellHalo(color: Color(shellHex: 0xFFBE46, opacity: 0.6), size: 210)
                     .position(x: x, y: mid)
@@ -327,6 +331,7 @@ private struct MapLevelRow: View {
                 .resizable()
                 .frame(width: isCurrent ? 128 : 100, height: (isCurrent ? 128 : 100) * 68 / 300)
                 .position(x: x, y: mid + (isCurrent ? 56 : 43))
+                .accessibilityHidden(true)
             Button {
                 onTap(level)
             } label: {
@@ -531,7 +536,8 @@ private struct MapDeco: View {
     private var content: some View {
         let n = level
         let k = (n * 7 + (n >> 2)) % 6
-        let family = (n * 5 + 1) % min(12, 4 + n / 12)
+        // The prototype counts in the order in which the families join, not by picture number (R03-05).
+        let family = BooEngine.familyOrder[(n * 5 + 1) % min(12, 4 + n / 12)]
         let isMet = (freed[ShellArt.familyID(family)] ?? 0) > 0
         if let room = BooRules.roomLevels.firstIndex(of: n) {
             ShellHalo(color: isDone ? Color(shellHex: 0xFFC450, opacity: 0.75) : Color(shellHex: 0x9678FF, opacity: 0.45), size: 150)
@@ -577,7 +583,7 @@ private struct MapDeco: View {
             ShellGlassJar(glow: ShellArt.familyColor(family), hasCork: true)
                 .frame(width: 34, height: 44)
                 .position(x: clampX(92) - 17, y: y + 6)
-            ShellGlassJar(glow: ShellArt.familyColor((n + 3) % 8), hasCork: true)
+            ShellGlassJar(glow: ShellArt.familyColor(BooEngine.familyOrder[(n + 3) % 8]), hasCork: true)
                 .frame(width: 28, height: 36)
                 .position(x: clampX(92) + 19, y: y + 10)
         } else if k == 4 {
@@ -677,6 +683,7 @@ private struct MapFooter: View {
         }
         .frame(width: width, height: 150)
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func item(_ image: String, q: CGFloat, size: CGFloat, dy: CGFloat) -> some View {

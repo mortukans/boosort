@@ -128,6 +128,7 @@ private struct BooHouseContent: View {
                 .resizable()
                 .scaledToFit()
                 .frame(maxWidth: 90, maxHeight: 68)
+                .accessibilityHidden(true)
                 .padding(4)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(booMetaHex: 0x2B1470, alpha: 0.6)))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(booMetaHex: 0xBEA5FF, alpha: 0.7), lineWidth: 2.5))
@@ -147,6 +148,7 @@ private struct BooHouseContent: View {
                 BooMetaButton(title: "\(price)", kind: .primary, icon: "icon_coin", height: 44, fontSize: 18) {
                     buy(room: room, item: item, price: price)
                 }
+                .accessibilityLabel(Text("\(L("item.\(id)")). \(L("family.gift", n: price))"))
             }
         }
         .padding(8)

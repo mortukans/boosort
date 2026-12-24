@@ -147,16 +147,20 @@ final class Store: ObservableObject {
 
     /// True after a restore that the player stopped at Apple's sign-in: then say nothing (R01-04).
     private(set) var wasRestoreCancelled = false
+    /// Apple could not be reached: "nothing to restore" would be wrong (R03-17).
+    private(set) var wasRestoreOffline = false
 
     /// For the Restore button. Apple may ask for the password. Returns true if something was found.
     func restore() async -> Bool {
         wasRestoreCancelled = false
+        wasRestoreOffline = false
         do {
             try await AppStore.sync()
         } catch StoreKitError.userCancelled {
             wasRestoreCancelled = true
         } catch {
-            // The player closed the password window. Still check what this phone knows.
+            // Still check what this phone knows.
+            wasRestoreOffline = true
         }
         await finishOpenTransactions()
         await refreshEntitlements()
@@ -215,6 +219,8 @@ final class Store: ObservableObject {
         if hasRemoveAds != forever { hasRemoveAds = forever }
         UserDefaults.standard.set(pass, forKey: Store.passKey)
         UserDefaults.standard.set(forever, forKey: Store.removeAdsKey)
+        // A trial that was used in the meantime must not be offered again (R03-11).
+        if !products.isEmpty { await refreshTrial() }
     }
 }
 
