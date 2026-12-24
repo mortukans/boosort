@@ -487,9 +487,15 @@ extension ReviewVideos {
         press("Start 7 days free", orContains: "7 days free"); pause(5); keep("SHOP-after-pass")
         reopen("shop"); pause(4); keep("SHOP-with-pass")
         note("events: " + events(from: 0).suffix(8).joined(separator: " // "))
+        launch(["-testSave"], keepsLog: true)
+        pause(2.5); tap(CGPoint(x: 195, y: 633)); pause(1); keep("B-061-pass-coins")
+        app.terminate()
+        // The next test must not start with a pass.
+        shop.clearTransactions()
+        pause(1)
     }
 
-    /// The app is closed while an ad is on the screen (stand-in ads are too short, so the real test ad is used).
+    /// The pass opens by itself after the third ad and is closed: is Next where iOS says it is?
     func testR02_PassNextPlace() {
         home(at: 5); press("Play level 5")
         for level in 5...13 {
