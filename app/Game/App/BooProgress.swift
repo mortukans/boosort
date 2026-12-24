@@ -292,19 +292,19 @@ extension BooProgress {
     // Daily Haunt
 
     @MainActor
-    static func isDailyDone(_ services: GameServices, now: Date = Date()) -> Bool {
+    static func isDailyDone(_ services: GameServices, now: Date = DayClock.now) -> Bool {
         return services.economy.isDailyDone(now: now)
     }
 
     /// Streak to show (0 once a night was missed).
     @MainActor
-    static func dailyStreak(_ services: GameServices, now: Date = Date()) -> Int {
+    static func dailyStreak(_ services: GameServices, now: Date = DayClock.now) -> Int {
         return services.economy.currentStreak(now: now)
     }
 
     /// What tonight's Haunt pays: 50 + 10 per streak night before tonight, up to 110.
     @MainActor
-    static func dailyReward(_ services: GameServices, now: Date = Date()) -> Int {
+    static func dailyReward(_ services: GameServices, now: Date = DayClock.now) -> Int {
         let done = services.economy.isDailyDone(now: now)
         let streak = services.economy.currentStreak(now: now)
         return BooRules.dailyCoins(streakBefore: done ? max(0, streak - 1) : streak)
@@ -313,7 +313,7 @@ extension BooProgress {
     /// First win of the day: adds to the streak and pays. Later wins today pay 0.
     @MainActor
     @discardableResult
-    static func recordDailyWin(services: GameServices, now: Date = Date()) -> BooDailyResult {
+    static func recordDailyWin(services: GameServices, now: Date = DayClock.now) -> BooDailyResult {
         guard !services.economy.isDailyDone(now: now) else {
             return BooDailyResult(coins: 0, streak: services.economy.currentStreak(now: now))
         }
@@ -348,7 +348,7 @@ extension BooProgress {
     // Daily gift (Wisp)
 
     @MainActor
-    static func isGiftReady(_ services: GameServices, now: Date = Date()) -> Bool {
+    static func isGiftReady(_ services: GameServices, now: Date = DayClock.now) -> Bool {
         // Later days compare as greater. A clock set back pays nothing (R01-03).
         return DayClock.key(for: now) > services.save.data.lastGiftKey
     }
@@ -357,7 +357,7 @@ extension BooProgress {
     /// Returns everything paid, 0 if it was already taken today.
     @MainActor
     @discardableResult
-    static func claimGift(doubled: Bool, services: GameServices, now: Date = Date()) -> Int {
+    static func claimGift(doubled: Bool, services: GameServices, now: Date = DayClock.now) -> Int {
         guard isGiftReady(services, now: now) else { return 0 }
         let today = DayClock.key(for: now)
         services.save.update { data in

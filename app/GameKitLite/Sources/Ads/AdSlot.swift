@@ -30,7 +30,7 @@ final class AdSlot<Ad> {
 
     var isReady: Bool {
         guard ad != nil, let loadedAt = loadedAt else { return false }
-        return Date().timeIntervalSince(loadedAt) < lifetime
+        return DayClock.now.timeIntervalSince(loadedAt) < lifetime
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -88,7 +88,7 @@ final class AdSlot<Ad> {
         failures = 0
         guard isEnabled else { return }
         ad = loaded
-        loadedAt = Date()
+        loadedAt = DayClock.now
         scheduleRefresh()
         onChange()
     }

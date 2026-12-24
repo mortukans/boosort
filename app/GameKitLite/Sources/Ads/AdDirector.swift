@@ -54,7 +54,7 @@ final class AdDirector: ObservableObject {
     private func saveAsShown(_ kind: FullScreenAdKind) {
         guard ads.isReady(kind) else { return }
         let now = history
-        let time = Date().timeIntervalSince1970
+        let time = DayClock.now.timeIntervalSince1970
         switch kind {
         case .interstitial: history.recordInterstitial(at: time)
         case .rewarded: history.recordRewarded(at: time)
@@ -97,7 +97,7 @@ final class AdDirector: ObservableObject {
     private func makeContext(currentLevel: Int?) -> AdContext {
         return AdContext(
             progressLevel: progressLevel(currentLevel: currentLevel),
-            now: Date().timeIntervalSince1970,
+            now: DayClock.now.timeIntervalSince1970,
             isPass: store.isPass,
             hasRemoveAds: store.hasRemoveAds
         )
@@ -132,7 +132,7 @@ final class AdDirector: ObservableObject {
             saveAsShown(.interstitial)
             let shown = await ads.showInterstitial()
             if shown {
-                history.recordInterstitial(at: Date().timeIntervalSince1970)
+                history.recordInterstitial(at: DayClock.now.timeIntervalSince1970)
                 interstitialsShown += 1
                 saveLedger()
                 analytics.log(.adShown(kind: FullScreenAdKind.interstitial.rawValue, placement: trigger.rawValue))
@@ -210,7 +210,7 @@ final class AdDirector: ObservableObject {
         let outcome = await ads.showRewarded()
         switch outcome {
         case .earned, .closedEarly:
-            history.recordRewarded(at: Date().timeIntervalSince1970)
+            history.recordRewarded(at: DayClock.now.timeIntervalSince1970)
             saveLedger()
             analytics.log(.adShown(kind: FullScreenAdKind.rewarded.rawValue, placement: placement.rawValue))
             analytics.log(.rewardedFinished(placement: placement.rawValue, earned: outcome == .earned))
@@ -228,7 +228,7 @@ final class AdDirector: ObservableObject {
     // MARK: App open
 
     func appDidEnterBackground() {
-        backgroundedAt = Date()
+        backgroundedAt = DayClock.now
     }
 
     /// Call when the scene becomes active. Does nothing on a cold launch, because `backgroundedAt` is then empty.
@@ -236,7 +236,7 @@ final class AdDirector: ObservableObject {
         guard let leftAt = backgroundedAt else { return }
         backgroundedAt = nil
         guard !ads.isShowingFullScreenAd else { return }
-        let now = Date()
+        let now = DayClock.now
         let context = makeContext(currentLevel: nil)
         history.clampFutureTimes(now: context.now)
         let decision = AdPacer.appOpen(
@@ -250,7 +250,7 @@ final class AdDirector: ObservableObject {
         saveAsShown(.appOpen)
         let shown = await ads.showAppOpen()
         if shown {
-            history.recordAppOpen(at: Date().timeIntervalSince1970)
+            history.recordAppOpen(at: DayClock.now.timeIntervalSince1970)
             saveLedger()
             analytics.log(.adShown(kind: FullScreenAdKind.appOpen.rawValue, placement: "return"))
         } else {

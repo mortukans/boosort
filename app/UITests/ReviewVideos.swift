@@ -4,7 +4,7 @@ import XCTest
 /// of the game: it plays at a human pace while the Mac records the simulator screen.
 /// The app writes board.json, plan.json and events.log to `folder` (BooReview, Debug builds only).
 final class ReviewVideos: XCTestCase {
-    private let folder = URL(fileURLWithPath: "/tmp/boosort-review")
+    let folder = URL(fileURLWithPath: "/tmp/boosort-review")
     var app: XCUIApplication!
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     var lastPlan = 0

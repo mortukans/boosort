@@ -438,7 +438,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             level: isEndless ? boardNumber : session.level, state: state, history: history,
             undosLeft: undosLeft, usedExtraJar: usedExtraJar, lanterns: lanterns)
         save.revivesUsed = session.revivesUsed
-        save.savedAt = Date()
+        save.savedAt = DayClock.now
         if isEndless {
             save.seed = runSeed
             save.wax = wax

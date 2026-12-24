@@ -24,7 +24,7 @@ final class GameServices: ObservableObject {
     let theme: Theme
 
     /// "2026-12-23". Changes at midnight and on return to the app, so open screens show the new day (R01 B-028).
-    @Published private(set) var today: String = DayClock.key(for: Date())
+    @Published private(set) var today: String = DayClock.key(for: DayClock.now)
 
     private let gameSounds: [SoundName]
     private var isStarted = false
@@ -115,7 +115,7 @@ final class GameServices: ObservableObject {
     func start() async {
         guard !isStarted else { return }
         isStarted = true
-        analytics.log(.appOpened(day: DayClock.dayNumber(of: Date(), installedAt: save.data.installedAt)))
+        analytics.log(.appOpened(day: DayClock.dayNumber(of: DayClock.now, installedAt: save.data.installedAt)))
         audio.prepare(sounds: gameSounds)
         notifications.reschedule()
         store.start()
@@ -124,7 +124,7 @@ final class GameServices: ObservableObject {
     }
 
     private func refreshToday() {
-        let now = DayClock.key(for: Date())
+        let now = DayClock.key(for: DayClock.now)
         if now != today { today = now }
     }
 

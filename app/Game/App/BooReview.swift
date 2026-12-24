@@ -36,6 +36,7 @@ enum BooReview {
 
     static func start() {
         guard folder != nil, meter == nil else { return }
+        watch()
         meter = ReviewMeter()
         event("launch \(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))")
         for seconds in [0.5, 7.0] {
@@ -75,6 +76,28 @@ enum BooReview {
         try? data.write(to: url, options: .atomic)
     }
 
+    // MARK: Random play and the clock
+
+    private static weak var watchedScene: BooBoardScene?
+    private static var lastFault: (text: String, state: BooState, count: Int)?
+
+    /// Twice a second: a fault that stays for two seconds with the same board is written down. And the test's clock.
+    static func watch() {
+        if let scene = watchedScene, scene.view != nil, let text = scene.mismatch() {
+            let same = lastFault.map { $0.text == text && $0.state == scene.state } ?? false
+            lastFault = (text, scene.state, same ? (lastFault?.count ?? 0) + 1 : 1)
+            if lastFault?.count == 4 { event("MISMATCH \(text) | level \(level) | \(scene.state)") }
+        } else {
+            lastFault = nil
+        }
+        guard let url = folder?.appendingPathComponent("clock"),
+              let text = try? String(contentsOf: url, encoding: .utf8), let offset = TimeInterval(text), offset != DayClock.offset else { return }
+        let day = DayClock.key(for: DayClock.now)
+        DayClock.offset = offset
+        event("clock \(DayClock.now)")
+        if DayClock.key(for: DayClock.now) != day { NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil) }
+    }
+
     // MARK: Board
 
     private static var planned: [BooState] = []
@@ -83,6 +106,7 @@ enum BooReview {
 
     static func board(_ scene: BooBoardScene, area: CGRect, session: PlaySession, wax: Int, score: Int, undos: Int) {
         guard folder != nil, area.width > 0 else { return }
+        watchedScene = scene
         let jars: [[Double]] = scene.jarRects.map {
             [Double(area.minX + $0.midX), Double(area.minY + area.height - $0.midY)]
         }
@@ -92,7 +116,7 @@ enum BooReview {
             "over": scene.isOver, "jars": jars, "heights": state.jars.map { $0.done ? 4 : $0.g.count },
             "wax": wax, "score": score, "undos": undos
         ])
-        if planned.contains(state) { return }
+        if ProcessInfo.processInfo.arguments.contains("-noPlan") || planned.contains(state) { return }
         planned = [state]
         planID += 1
         let id = planID
@@ -147,6 +171,7 @@ enum BooReview {
 final class ReviewMeter: NSObject {
     private var link: CADisplayLink?
     private var frames = 0
+    private var ticks = 0
     private var longest: CFTimeInterval = 0
     private var last: CFTimeInterval = 0
     private var from: CFTimeInterval = 0
@@ -170,6 +195,8 @@ final class ReviewMeter: NSObject {
             watched = window
             window.addGestureRecognizer(ReviewTouchDots())
         }
+        ticks += 1
+        if ticks % 30 == 0 { BooReview.watch() }
         guard now - from >= 5 else { return }
         BooReview.append("perf.log", String(
             format: "fps=%.1f longest_frame_ms=%.0f memory_mb=%.0f", Double(frames - 1) / (now - from), longest * 1000,

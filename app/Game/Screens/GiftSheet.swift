@@ -81,7 +81,7 @@ private struct BooGiftContent: View {
     }
 
     private func passCoinsToday(state: BooMetaState) -> Int {
-        guard state.isPass, DayClock.key(for: Date()) > save.data.lastPassGiftKey else { return 0 }
+        guard state.isPass, DayClock.key(for: DayClock.now) > save.data.lastPassGiftKey else { return 0 }
         return services.config.values.economy.passDailyCoins
     }
 

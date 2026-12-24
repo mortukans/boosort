@@ -2,6 +2,14 @@ import Foundation
 
 /// Calendar-day helpers. Always Gregorian, so a phone set to another calendar still gets the same daily puzzle.
 enum DayClock {
+    #if DEBUG
+    /// Tests move the clock while the game is open (BooReview reads the offset from a file). Not in a Release build.
+    nonisolated(unsafe) static var offset: TimeInterval = 0
+    static var now: Date { return Date().addingTimeInterval(offset) }
+    #else
+    static var now: Date { return Date() }
+    #endif
+
     static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone.current

@@ -64,7 +64,7 @@ enum BooMeta {
     }
 
     /// Days since 2026-01-01 (that day is 0). This is `BooPlayRequest.level` for mode .daily.
-    static func dailyDayNumber(now: Date = Date(), calendar: Calendar = DayClock.calendar) -> Int {
+    static func dailyDayNumber(now: Date = DayClock.now, calendar: Calendar = DayClock.calendar) -> Int {
         let from = calendar.startOfDay(for: dailyEpoch(calendar: calendar))
         let to = calendar.startOfDay(for: now)
         return max(0, calendar.dateComponents([.day], from: from, to: to).day ?? 0)

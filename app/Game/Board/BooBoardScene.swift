@@ -367,6 +367,33 @@ final class BooBoardScene: SKScene {
         }
     }
 
+    #if DEBUG
+    /// For the random-play test: what on the screen does not fit the rules' state. Nil while something moves.
+    func mismatch() -> String? {
+        guard drawnFrames >= 3, introStart == nil, !isDemo, !jars.isEmpty, selected == nil, bornAt.isEmpty else { return nil }
+        guard ghosts.count == state.jars.count, jars.count == state.jars.count else {
+            return "jars \(ghosts.count)/\(jars.count), state \(state.jars.count)"
+        }
+        if ghosts.joined().contains(where: { $0.isFlying || $0.action(forKey: "place") != nil }) || !flyers.isEmpty { return nil }
+        for (j, jar) in state.jars.enumerated() {
+            let wanted = jar.done ? [] : jar.g
+            guard ghosts[j].count == wanted.count else { return "jar \(j): \(ghosts[j].count) ghosts, state \(wanted.count), done \(jar.done)" }
+            for (i, ghost) in ghosts[j].enumerated() {
+                if ghost.family.rawValue != BooEngine.color(wanted[i]) { return "jar \(j) slot \(i): wrong family" }
+                if ghost.isAsleep != (wanted[i] & BooEngine.asleep != 0) { return "jar \(j) slot \(i): asleep \(ghost.isAsleep)" }
+                if ghost.isShy != (wanted[i] & BooEngine.shy != 0) { return "jar \(j) slot \(i): shy \(ghost.isShy)" }
+                let place = layout.ghostPosition(jar: j, index: i)
+                if hypot(ghost.position.x - place.x, ghost.position.y - place.y) > layout.w * 0.2 { return "jar \(j) slot \(i): off its place" }
+                if ghost.alpha < 0.95 || ghost.isHidden || ghost.parent == nil { return "jar \(j) slot \(i): not seen" }
+                if abs(ghost.xScale - 1) > 0.12 { return "jar \(j) slot \(i): xScale \(ghost.xScale)" }
+            }
+        }
+        let known = Set(ghosts.joined().map { ObjectIdentifier($0) })
+        let extra = children.compactMap { $0 as? GhostNode }.filter { !known.contains(ObjectIdentifier($0)) && $0.alpha > 0.05 && !$0.isHidden }
+        return extra.isEmpty ? nil : "\(extra.count) ghost(s) on the screen that belong to no jar"
+    }
+    #endif
+
     // MARK: Touch
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

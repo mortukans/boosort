@@ -119,7 +119,7 @@ enum BooShot {
         case "play", "pause", "win", "fail", "need-more": finished = 30
         default: finished = value(after: "-finished").flatMap { Int($0) } ?? level(in: shot).map { $0 - 1 } ?? 83
         }
-        let now = Date()
+        let now = DayClock.now
         services.save.update { data in
             data.highestLevelFinished = finished
             data.coins = value(after: "-coins").flatMap { Int($0) } ?? 1240

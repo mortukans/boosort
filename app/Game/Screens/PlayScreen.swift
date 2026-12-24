@@ -966,16 +966,16 @@ struct BooPlayRun: View {
             didWin: true,
             stars: stars,
             level: session.level,
-            dayNumber: DayClock.dayNumber(of: Date(), installedAt: store.data.installedAt),
+            dayNumber: DayClock.dayNumber(of: DayClock.now, installedAt: store.data.installedAt),
             adWasJustShown: sawAd,
             lastAskedAt: store.data.lastReviewAskAt,
             lastAskedVersion: store.data.lastReviewVersion,
             currentVersion: version,
-            now: Date()
+            now: DayClock.now
         )
         guard ReviewPrompt.shouldAsk(facts, rules: services.config.values.review) else { return }
         store.update { data in
-            data.lastReviewAskAt = Date()
+            data.lastReviewAskAt = DayClock.now
             data.lastReviewVersion = version
         }
         services.analytics.log(.reviewAsked(level: session.level))

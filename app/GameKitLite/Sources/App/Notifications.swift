@@ -25,7 +25,7 @@ final class Notifications {
     }
 
     /// Should the game show its own friendly question now? Show iOS's question only after a yes to that one.
-    func shouldOfferReminder(now: Date = Date()) -> Bool {
+    func shouldOfferReminder(now: Date = DayClock.now) -> Bool {
         let day = DayClock.dayNumber(of: now, installedAt: save.data.installedAt)
         return !save.data.reminderAsked && day >= config.values.reminders.askFromDay
     }
@@ -73,7 +73,7 @@ final class Notifications {
 
     /// Plans the next few days again. Call at launch, after a daily win and when going to the background.
     /// Today is skipped when the puzzle is already solved.
-    func reschedule(now: Date = Date()) {
+    func reschedule(now: Date = DayClock.now) {
         let oldIDs = (0...14).map { "\(idPrefix)\($0)" }
         let requests = save.data.settings.reminderOn ? plannedReminders(now: now) : []
         // Also called when the app goes to the background: iOS gives it the time to finish.

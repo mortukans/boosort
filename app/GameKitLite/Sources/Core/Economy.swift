@@ -144,7 +144,7 @@ final class Economy: ObservableObject {
         return true
     }
 
-    func freeHintsLeft(isPass: Bool, now: Date = Date()) -> Int {
+    func freeHintsLeft(isPass: Bool, now: Date = DayClock.now) -> Int {
         guard isPass else { return 0 }
         let usedToday = save.data.freeHintsKey >= DayClock.key(for: now) ? save.data.freeHintsUsed : 0
         return max(0, rules.passFreeHintsPerDay - usedToday)
@@ -154,7 +154,7 @@ final class Economy: ObservableObject {
     /// Returns nil when there is none: then open "Need more?" (buy 3 for coins with `buyHintPack()`,
     /// or one for a rewarded video). Boo Sort's design: a hint NEVER spends coins by itself.
     /// (`HintSource.coins` stays only so old callers still compile; it is never returned.)
-    func useHint(level: Int, isPass: Bool, now: Date = Date()) -> HintSource? {
+    func useHint(level: Int, isPass: Bool, now: Date = DayClock.now) -> HintSource? {
         let source: HintSource
         if freeHintsLeft(isPass: isPass, now: now) > 0 {
             let today = DayClock.key(for: now)
@@ -177,7 +177,7 @@ final class Economy: ObservableObject {
     }
 
     /// All hints the player can use now: today's free pass hints plus the stock.
-    func hintsAvailable(isPass: Bool, now: Date = Date()) -> Int {
+    func hintsAvailable(isPass: Bool, now: Date = DayClock.now) -> Int {
         return freeHintsLeft(isPass: isPass, now: now) + count(of: Economy.hintKey)
     }
 
@@ -209,7 +209,7 @@ final class Economy: ObservableObject {
 
     // MARK: Gifts
 
-    func isDailyGiftReady(now: Date = Date()) -> Bool {
+    func isDailyGiftReady(now: Date = DayClock.now) -> Bool {
         // Keys are "2026-12-22": later days compare as greater. A clock set back pays nothing (R01-03).
         return DayClock.key(for: now) > save.data.lastGiftKey
     }
@@ -222,7 +222,7 @@ final class Economy: ObservableObject {
 
     /// Pays today's gift once. Returns the amount, or 0 if it was already taken.
     /// For "gift x2" pay the same amount again with addCoins after the rewarded ad.
-    func claimDailyGift(now: Date = Date()) -> Int {
+    func claimDailyGift(now: Date = DayClock.now) -> Int {
         guard isDailyGiftReady(now: now) else { return 0 }
         let amount = nextGiftCoins
         let today = DayClock.key(for: now)
@@ -237,7 +237,7 @@ final class Economy: ObservableObject {
     /// Pays today's gift once, with the amount the game decides (Boo Sort: BooRules, 30).
     /// Returns the amount, or 0 if it was already taken. For "60 with a video" pay the same amount again with
     /// add(coins:reason: "gift_video") after an `.earned` rewarded ad.
-    func claimDailyGift(amount: Int, now: Date = Date()) -> Int {
+    func claimDailyGift(amount: Int, now: Date = DayClock.now) -> Int {
         guard isDailyGiftReady(now: now) else { return 0 }
         let today = DayClock.key(for: now)
         save.update { data in
@@ -254,7 +254,7 @@ final class Economy: ObservableObject {
         return save.value(EconomyExtras.self, key: Economy.extrasKey) ?? EconomyExtras()
     }
 
-    func freeCoinsLeft(perDay: Int, now: Date = Date()) -> Int {
+    func freeCoinsLeft(perDay: Int, now: Date = DayClock.now) -> Int {
         let current = extras
         let used = current.freeCoinsKey >= DayClock.key(for: now) ? current.freeCoinsUsed : 0
         return max(0, perDay - used)
@@ -262,7 +262,7 @@ final class Economy: ObservableObject {
 
     /// Call only after an `.earned` rewarded ad. Pays `amount` if today's limit is not reached; returns what was paid.
     @discardableResult
-    func claimFreeCoins(_ amount: Int, perDay: Int, now: Date = Date()) -> Int {
+    func claimFreeCoins(_ amount: Int, perDay: Int, now: Date = DayClock.now) -> Int {
         guard freeCoinsLeft(perDay: perDay, now: now) > 0 else { return 0 }
         let today = DayClock.key(for: now)
         var next = extras
@@ -277,7 +277,7 @@ final class Economy: ObservableObject {
     }
 
     /// The pass holder's daily coins. Returns 0 if not a pass holder or already paid today.
-    func claimPassGift(isPass: Bool, now: Date = Date()) -> Int {
+    func claimPassGift(isPass: Bool, now: Date = DayClock.now) -> Int {
         let today = DayClock.key(for: now)
         guard isPass, today > save.data.lastPassGiftKey else { return 0 }
         save.update { $0.lastPassGiftKey = today }
@@ -287,19 +287,19 @@ final class Economy: ObservableObject {
 
     // MARK: Daily puzzle
 
-    func isDailyDone(now: Date = Date()) -> Bool {
+    func isDailyDone(now: Date = DayClock.now) -> Bool {
         return save.data.dailyDoneKeys.contains(DayClock.key(for: now))
     }
 
     /// The streak to show: it is broken when neither today nor yesterday was solved.
-    func currentStreak(now: Date = Date()) -> Int {
+    func currentStreak(now: Date = DayClock.now) -> Int {
         let done = save.data.dailyDoneKeys
         let alive = done.contains(DayClock.key(for: now)) || done.contains(DayClock.yesterdayKey(before: now))
         return alive ? save.data.dailyStreak : 0
     }
 
     @discardableResult
-    func recordDailyWin(now: Date = Date()) -> Int {
+    func recordDailyWin(now: Date = DayClock.now) -> Int {
         guard !isDailyDone(now: now) else { return save.data.dailyStreak }
         let today = DayClock.key(for: now)
         let yesterday = DayClock.yesterdayKey(before: now)

@@ -115,7 +115,7 @@ private struct BooDailyContent: View {
     /// Seven nights ending tonight, as in main.js: a star for every night of the streak, tonight lit once solved.
     private func weekRow(state: BooMetaState) -> some View {
         let names = L("daily.days").components(separatedBy: ",")
-        let weekday = DayClock.calendar.component(.weekday, from: Date()) - 1 // 0 = Sunday
+        let weekday = DayClock.calendar.component(.weekday, from: DayClock.now) - 1 // 0 = Sunday
         let nightsBefore = state.streak - (state.dailyDone ? 1 : 0)
         return HStack(spacing: 6) {
             ForEach(0..<7, id: \.self) { i in
