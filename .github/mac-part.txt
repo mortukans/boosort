@@ -1,2 +1,2 @@
-list testR03_MonkeyBoards testR03_MonkeyLateBoards testR03_MonkeyEverywhere testR03_Midnight testR03_TryOut testR03_PassCoinsAndNewRoom testR02_A2_WinAndTapPauseOrArrow testR02_A3_EndlessRun
-m4
+tests
+t3
