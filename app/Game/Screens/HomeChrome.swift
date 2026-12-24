@@ -200,6 +200,19 @@ enum ShellButtonKind {
 }
 
 /// The glossy candy button of the prototype (.btn, .btn.violet, .btn.teal).
+/// The one gloss of all big buttons: a soft light over the upper 30% (R03-36).
+struct BooGloss: View {
+    let height: CGFloat
+
+    var body: some View {
+        Capsule()
+            .fill(LinearGradient(colors: [Color.white.opacity(0.6), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+            .frame(height: height * 0.3)
+            .padding(.horizontal, min(14, height * 0.26))
+            .padding(.top, min(5, height * 0.09))
+    }
+}
+
 struct ShellButtonStyle: ButtonStyle {
     struct Palette {
         let top: Color
@@ -220,7 +233,6 @@ struct ShellButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let palette = ShellButtonStyle.palette(kind)
         let fill = LinearGradient(colors: [palette.top, palette.mid, palette.bottom], startPoint: .top, endPoint: .bottom)
-        let shine = LinearGradient(colors: [Color.white.opacity(0.6), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom)
 
         return configuration.label
             .font(theme.font(.display, size: fontSize))
@@ -231,16 +243,12 @@ struct ShellButtonStyle: ButtonStyle {
             .frame(minHeight: height)
             .background(
                 shape.fill(fill)
-                    .overlay(alignment: .top) {
-                        Capsule()
-                            .fill(shine)
-                            .frame(height: height * 0.3)
-                            .padding(.horizontal, 14)
-                            .padding(.top, 5)
-                    }
+                    .overlay(alignment: .top) { BooGloss(height: height) }
             )
             .background(shape.fill(palette.lip).offset(y: isDown ? 2 : 6))
             .offset(y: isDown ? 4 : 0)
+            // One picture first, or every text line gets its own gray shadow (R03-32).
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 10)
             .padding(.bottom, 6)
             .animation(.spring(response: 0.2, dampingFraction: 0.6), value: isDown)
@@ -331,9 +339,15 @@ struct ShellCoinPill: View {
     @EnvironmentObject var services: GameServices
     @EnvironmentObject var economy: Economy
     @Environment(\.theme) var theme
+    /// The Shop scrolls to its coins instead.
+    var onPlus: (() -> Void)?
 
     var body: some View {
         Button {
+            if let onPlus = onPlus {
+                onPlus()
+                return
+            }
             shellTap(services)
             if nav.route != .shop { nav.go(.shop) }
         } label: {
@@ -548,6 +562,7 @@ struct ShellPanel<Content: View>: View {
                 .fill(Color(shellHex: 0x2B1470))
                 .padding(-6)
         )
+        .compositingGroup()
         .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 24)
         .overlay(alignment: .top) {
             ShellRibbon(text: title)
@@ -584,6 +599,7 @@ struct ShellRibbon: View {
                 startPoint: .top, endPoint: .bottom
             )))
             .background(shape.fill(Color(shellHex: 0x8A1250)).offset(y: 5))
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.4), radius: 9, x: 0, y: 12)
             .frame(maxWidth: 300)
     }
@@ -611,10 +627,12 @@ struct ShellHardTag: View {
 struct ShellToast: View {
     @Environment(\.theme) var theme
     let text: String
+    /// Under the header: on Home the lower place covers two tiles (R03-48).
+    var isAtTop = false
 
     var body: some View {
         VStack {
-            Spacer()
+            if !isAtTop { Spacer() }
             Text(text)
                 .font(theme.font(.bodyBold, size: 17))
                 .foregroundStyle(ShellArt.text)
@@ -623,7 +641,8 @@ struct ShellToast: View {
                 .padding(.vertical, 10)
                 .background(Capsule().fill(Color(shellHex: 0x16093C, opacity: 0.92)))
                 .overlay(Capsule().stroke(Color(shellHex: 0x9476F0, opacity: 0.6), lineWidth: 2))
-                .padding(.bottom, 120)
+                .padding(isAtTop ? .top : .bottom, isAtTop ? 70 : 120)
+            if isAtTop { Spacer() }
         }
         .allowsHitTesting(false)
         .transition(.opacity)
@@ -639,8 +658,11 @@ struct ShellLightUp: View {
     let image: String
     let rect: CGRect
     let scale: CGFloat
+    /// A whole room: the light comes in window by window, then a warm glow goes over the house (FX-10, 2.5 s).
+    var isRoom = false
     @State private var isLit = false
     @State private var sparks = false
+    @State private var glow = 0.0
 
     var body: some View {
         let width = ShellHouseData.size.width * scale
@@ -649,8 +671,21 @@ struct ShellLightUp: View {
             Image(image)
                 .resizable()
                 .frame(width: width, height: height)
-                .mask(ShellRectMask(rects: [rect], scale: scale))
+                .mask(alignment: .topLeading) {
+                    Rectangle()
+                        .frame(width: rect.width * scale * (isLit || !isRoom ? 1 : 0.02), height: rect.height * scale)
+                        .offset(x: rect.minX * scale, y: rect.minY * scale)
+                }
                 .opacity(isLit ? 1 : 0)
+            if isRoom {
+                Ellipse()
+                    .fill(EllipticalGradient(colors: [Color(shellHex: 0xFFC450), Color(shellHex: 0xFFC450, opacity: 0)], center: .center,
+                                             startRadiusFraction: 0, endRadiusFraction: 0.5))
+                    .frame(width: width * 1.3, height: height * 1.1)
+                    .position(x: width / 2, y: height / 2)
+                    .blendMode(.plusLighter)
+                    .opacity(glow)
+            }
             ForEach(0..<(isCalm ? 4 : 12), id: \.self) { i in
                 let angle: Double = Double(i) * 2.4
                 let reach: CGFloat = sparks ? 0.25 + 0.2 * CGFloat(i % 3) : 0
@@ -669,8 +704,31 @@ struct ShellLightUp: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.9).delay(0.35)) { isLit = true }
+            withAnimation(.easeInOut(duration: isRoom && !isCalm ? 1.2 : 0.9).delay(0.35)) { isLit = true }
+            if isRoom, !isCalm {
+                withAnimation(.easeIn(duration: 0.5).delay(1.4)) { glow = 0.25 }
+                withAnimation(.easeOut(duration: 0.6).delay(1.9)) { glow = 0 }
+            }
             withAnimation(.easeOut(duration: 1.1).delay(0.75)) { sparks = true }
         }
+    }
+}
+
+/// The families of a room that lights up fly in from above, one after the other (FX-10).
+struct ShellFlyIn: ViewModifier {
+    @Environment(\.booIsCalm) private var isCalm
+    let isNew: Bool
+    let order: Int
+    let height: CGFloat
+    @State private var hasArrived = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isNew && !hasArrived ? 0 : 1)
+            .offset(y: isNew && !hasArrived && !isCalm ? -height : 0)
+            .onChange(of: isNew, initial: true) { _, isNew in
+                guard isNew, !hasArrived else { return }
+                withAnimation(.easeOut(duration: 0.6).delay(1.0 + 0.15 * Double(order))) { hasArrived = true }
+            }
     }
 }

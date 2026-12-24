@@ -52,16 +52,12 @@ struct BPButtonStyle: ButtonStyle {
             .background(
                 shape
                     .fill(LinearGradient(colors: [top, mid, bottom], startPoint: .top, endPoint: .bottom))
-                    .overlay(alignment: .top) {
-                        Capsule()
-                            .fill(Color.white.opacity(0.32))
-                            .frame(height: height * 0.14)
-                            .padding(.horizontal, height * 0.3)
-                            .padding(.top, height * 0.08)
-                    }
+                    .overlay(alignment: .top) { BooGloss(height: height) }
             )
             .offset(y: isDown ? 4 : 0)
             .background(shape.fill(lip).offset(y: 6))
+            .compositingGroup()
+            .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 8)
             .padding(.bottom, 6)
             .scaleEffect(isDown ? 0.97 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.55), value: isDown)
@@ -175,7 +171,7 @@ struct BPPanelFrame<Content: View>: View {
             content
         }
         .padding(.horizontal, 22)
-        .padding(.top, 50)
+        .padding(.top, 46)
         .padding(.bottom, 22)
         .frame(maxWidth: 352)
         .background(
@@ -190,7 +186,7 @@ struct BPPanelFrame<Content: View>: View {
         .overlay(shape.strokeBorder(theme.bpColor("colors.panelBorder", Color(red: 0.6, green: 0.49, blue: 0.97)), lineWidth: 4))
         .background(shape.fill(theme.bpColor("colors.panelOuter", Color(red: 0.17, green: 0.08, blue: 0.44))).padding(-4))
         .overlay(alignment: .top) {
-            ribbon.offset(y: -30)
+            ribbon.offset(y: -26)
         }
         .overlay(alignment: .topTrailing) {
             if let onClose = onClose {
@@ -207,6 +203,7 @@ struct BPPanelFrame<Content: View>: View {
         let mid = theme.bpColor("colors.ribbon.mid", Color(red: 0.93, green: 0.25, blue: 0.55))
         let bottom = theme.bpColor("colors.ribbon.bottom", Color(red: 0.83, green: 0.16, blue: 0.47))
         let lip = theme.bpColor("colors.ribbon.lip", Color(red: 0.54, green: 0.07, blue: 0.31))
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         return Text(title)
             .font(theme.font(.display, size: 25))
             .foregroundStyle(theme.color(.text))
@@ -214,9 +211,9 @@ struct BPPanelFrame<Content: View>: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .padding(.horizontal, 30)
-            .frame(height: 60)
-            .background(Capsule().fill(LinearGradient(colors: [top, mid, bottom], startPoint: .top, endPoint: .bottom)))
-            .background(Capsule().fill(lip).offset(y: 5))
+            .frame(height: 46)
+            .background(shape.fill(LinearGradient(colors: [top, mid, bottom], startPoint: .top, endPoint: .bottom)))
+            .background(shape.fill(lip).offset(y: 5))
             .padding(.horizontal, 36)
             .accessibilityAddTraits(.isHeader)
     }
@@ -438,7 +435,23 @@ struct BooWinPanel: View {
     let onDouble: () -> Void
     let onHome: () -> Void
 
-    private var coinsShown: Int { return didDouble ? info.coins * 2 : info.coins }
+    /// Counts up from 0 in 0.7 s after the last star, and up to the double after the video.
+    @State private var counted = 0
+    @Environment(\.booIsCalm) private var isCalm
+
+    private func countCoins(to goal: Int, after delay: Double) async {
+        let from = counted
+        guard goal != from else { return }
+        if !isCalm, !ShellArt.isStill {
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            for step in 1..<20 {
+                if Task.isCancelled { return }
+                counted = from + (goal - from) * step / 20
+                try? await Task.sleep(nanoseconds: 35_000_000)
+            }
+        }
+        if !Task.isCancelled { counted = goal }
+    }
 
     var body: some View {
         BPPanelFrame(title: L(info.stars >= 3 ? "win.perfect" : "win.title")) {
@@ -456,13 +469,18 @@ struct BooWinPanel: View {
                 if info.coins > 0 {
                     HStack(spacing: 8) {
                         Image("icon_coin").resizable().scaledToFit().frame(width: 46, height: 46)
-                        Text("+\(coinsShown)")
+                        Text("+\(counted)")
+                            .monospacedDigit()
                             .font(theme.font(.display, size: 31))
                             .foregroundStyle(theme.bpColor("colors.gold", Color.yellow))
-                            .contentTransition(.numericText())
                     }
                     .padding(.top, 10)
-                    .animation(.easeOut(duration: 0.7), value: coinsShown)
+                    .task(id: didDouble) {
+                        await countCoins(to: didDouble ? info.coins * 2 : info.coins,
+                                         after: didDouble ? 0 : 0.26 * Double(info.stars) + 0.3)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(L("toast.coins", n: didDouble ? info.coins * 2 : info.coins)))
                 }
                 if info.isDaily {
                     Text(info.streak == 1 ? L("win.streak1") : L("win.streak", n: info.streak))

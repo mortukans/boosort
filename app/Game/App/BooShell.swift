@@ -172,7 +172,7 @@ struct BooShell: View {
                 .accessibilityHidden(nav.sheet != nil)
             sheetLayer
             if let text = nav.note {
-                ShellToast(text: text)
+                ShellToast(text: text, isAtTop: true)
                     .zIndex(20)
             }
         }
@@ -341,9 +341,7 @@ enum BooPhone {
 
     /// What is missing to the design's 20 points at the top. Not for use inside a view's `body`.
     static func topGap() -> CGFloat {
-        guard isShort else { return 0 }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let top: CGFloat = scenes.flatMap { $0.windows }.map { $0.safeAreaInsets.top }.max() ?? 0
-        return top < 20 ? 14 : 0
+        // The status bar is always hidden. Asking the window was too early: it still had its 20 points (R03-33).
+        return isShort ? 14 : 0
     }
 }

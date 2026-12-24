@@ -22,6 +22,8 @@ final class BooPlayHUD: ObservableObject {
     @Published var wax: Int?
     /// Families freed in this run (endless "You freed {n} families tonight").
     @Published var familiesFreed: Int?
+    /// Families of this board in the order they were freed, for the win panel.
+    var freedOrder: [Int] = []
     /// Level 1 only: the guided tutorial step 0...5 (6 or more = done), for BooCoachOverlay.
     @Published var coachStep: Int = 0
     /// The room shade fades from 1 to 0.4 as families go free.
@@ -43,6 +45,7 @@ final class BooPlayHUD: ObservableObject {
         boardNumber = nil
         wax = nil
         familiesFreed = nil
+        freedOrder = []
         bestBefore = nil
         stuckOffer = nil
         confetti = 0
@@ -413,6 +416,8 @@ struct BooPlayRun: View {
                     .shadow(color: Color(red: 20 / 255, green: 7 / 255, blue: 47 / 255), radius: 1.5, x: 0, y: 1)
             }
             .frame(maxWidth: 200)
+            // The three ghosts of the win panel stand here (R03-43).
+            .opacity(isWinShown ? 0 : 1)
 
             HStack(spacing: 8) {
                 BPIconButton(systemName: nil, imageName: nil, label: L("pause.title"), drawsPause: true) {
@@ -463,24 +468,24 @@ struct BooPlayRun: View {
             Image("icon_candle")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 30, height: 36)
+                .frame(width: 34, height: 40)
             GeometryReader { bar in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.black.opacity(0.35))
+                    Capsule().fill(Color(shellHex: 0x120634, opacity: 0.9))
                     Capsule()
                         .fill(LinearGradient(colors: [Color(red: 1, green: 0.88, blue: 0.48), Color(red: 1, green: 0.6, blue: 0.12)],
                                              startPoint: .top, endPoint: .bottom))
                         .frame(width: max(8, bar.size.width * share))
                 }
             }
-            .frame(height: 14)
+            .frame(height: 16)
             Text("\(wax)")
                 .font(theme.font(.display, size: 17))
                 .foregroundStyle(theme.color(.text))
                 .frame(minWidth: 28)
         }
         .padding(.horizontal, 24)
-        .frame(height: 38)
+        .frame(height: 40)
         .accessibilityLabel(L(wax == 1 ? "play.candle1" : "play.candle", n: wax))
     }
 
@@ -710,7 +715,11 @@ struct BooPlayRun: View {
     /// hard +15, daily 50 + 10 per night).
     private func recordWin(stars: Int) -> BooWinInfo {
         let number = session.level
-        var families: [String] = (level?.families ?? []).prefix(3).compactMap { GhostFamily(rawValue: $0)?.id }
+        // The last three that were freed (R03-42).
+        var families: [String] = hud.freedOrder.suffix(3).compactMap { GhostFamily(rawValue: $0)?.id }
+        for family in level?.families ?? [] where families.count < 3 {
+            if let id = GhostFamily(rawValue: family)?.id, !families.contains(id) { families.append(id) }
+        }
         while families.count < 3 { families.append(["pip", "dot", "merlo"][families.count]) }
 
         var info = BooWinInfo(

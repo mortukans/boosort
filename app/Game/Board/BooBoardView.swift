@@ -225,6 +225,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         let hud = BooPlayHUD.shared
         hud.moves = moves
         hud.coachStep = coachStep
+        hud.freedOrder = scene?.state.freed ?? []
         hud.shade = 1 - 0.6 * Double(freedOnBoard) / Double(max(1, familiesOnBoard))
         if isEndless {
             hud.score = score

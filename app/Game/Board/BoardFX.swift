@@ -305,9 +305,18 @@ final class BoardFX {
         holder.position = CGPoint(x: x, y: point.y)
         holder.isHidden = true
         holder.setScale(0.01)
+        holder.name = size >= 30 ? "family word" : nil
         let wobble = size > 30 && !isCalm
         holder.run(.sequence([
             .wait(forDuration: delay),
+            .run { [weak self, weak holder] in
+                // Two families right after each other: the first word makes room (R03-41).
+                guard size >= 30, let self = self else { return }
+                for other in self.words where other.holder !== holder && other.holder.name != nil && !other.holder.isHidden {
+                    other.holder.removeAllActions()
+                    other.holder.run(.sequence([.fadeOut(withDuration: 0.12), .hide()]))
+                }
+            },
             .unhide(),
             .tween(duration) { [weak holder] q in
                 guard let holder = holder else { return }

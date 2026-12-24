@@ -32,7 +32,7 @@ private struct BooGiftContent: View {
             VStack(spacing: 14) {
                 ZStack {
                     BooMetaHalo(color: Color(booMetaHex: 0xFFB050, alpha: 0.55), size: 280)
-                    HStack(spacing: 10) {
+                    HStack(spacing: -26) {
                         Image(ready ? "wisp_happy" : "wisp_idle")
                             .resizable()
                             .scaledToFit()

@@ -126,6 +126,7 @@ struct BooCoachBubble: View {
             .padding(.bottom, 11)
             .background(shape.fill(Color(shellHex: 0xFFF6E6)))
             .background(shape.fill(Color(shellHex: 0xC9A7F0)).offset(y: 5))
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 14)
             .padding(.horizontal, 18)
     }

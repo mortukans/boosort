@@ -86,6 +86,7 @@ private struct BooHouseContent: View {
             }
             .padding(.horizontal, BooMetaLayout.side)
             .padding(.top, 8)
+            .padding(.bottom, 10)
         }
     }
 
@@ -110,11 +111,19 @@ private struct BooHouseContent: View {
         .padding(.top, 16)
         .padding(.bottom, 14)
         .background(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            // Runs on behind the tab bar, with a line on top (R03-45).
+            UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 30,
+                                   style: .continuous)
                 .fill(LinearGradient(
                     colors: [theme.booMetaColor("colors.panelTop", 0x6A47D8),
                              theme.booMetaColor("colors.panelMid", 0x43299F)],
                     startPoint: .top, endPoint: .bottom))
+                .overlay(
+                    UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                                           topTrailingRadius: 30, style: .continuous)
+                        .strokeBorder(theme.booMetaColor("colors.line", 0x7D5FE0), lineWidth: 3))
+                .padding(.horizontal, -3)
+                .padding(.bottom, -28)
         )
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -127,11 +136,12 @@ private struct BooHouseContent: View {
             Image("decor_item_\(id)")
                 .resizable()
                 .scaledToFit()
-                .frame(maxWidth: 90, maxHeight: 68)
-                .accessibilityHidden(true)
-                .padding(4)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(booMetaHex: 0x2B1470, alpha: 0.6)))
+                // The frame holds the picture, not the width of the card (R03-44).
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(2)
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(booMetaHex: 0xBEA5FF, alpha: 0.7), lineWidth: 2.5))
+                .frame(maxWidth: 90, maxHeight: 72)
+                .accessibilityHidden(true)
             Text(L("item.\(id)"))
                 .font(theme.font(.bodyBold, size: 15))
                 .foregroundColor(theme.booMetaColor("colors.text", 0xFFF6E6))

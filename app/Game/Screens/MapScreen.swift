@@ -181,6 +181,13 @@ private struct MapScroll: View {
                 .frame(maxWidth: .infinity)
             }
             .coordinateSpace(name: "map")
+            // Rows fade out under the header instead of being cut (R03-34).
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [Color.clear, Color.black], startPoint: .top, endPoint: .bottom).frame(height: 28)
+                    Color.black
+                }
+            }
             .onAppear {
                 guard !isSettled else { return }
                 show(min(300, current), proxy)
@@ -330,7 +337,7 @@ private struct MapLevelRow: View {
             Image("map_shelf")
                 .resizable()
                 .frame(width: isCurrent ? 128 : 100, height: (isCurrent ? 128 : 100) * 68 / 300)
-                .position(x: x, y: mid + (isCurrent ? 56 : 43))
+                .position(x: x, y: mid + (isCurrent ? 63 : 47))
                 .accessibilityHidden(true)
             Button {
                 onTap(level)
@@ -429,7 +436,8 @@ private struct MapJarNode: View {
             } else if isHard {
                 ShellHardTag()
                     .scaleEffect(0.85)
-                    .offset(y: 54)
+                    // The current jar is larger: on its glass, not on the cork of the next one (R03-48).
+                    .offset(y: isCurrent ? 36 : 54)
             }
             if isCurrent {
                 Image("wisp_happy")
@@ -502,7 +510,8 @@ struct ShellGlassJar: View {
                     .offset(y: -h * 0.06)
             }
         }
-        .frame(width: w, height: h)
+        // From the top: the parts are placed with offsets, which do not count for a centered frame (R03-31).
+        .frame(width: w, height: h, alignment: .top)
     }
 }
 

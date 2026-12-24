@@ -120,8 +120,8 @@ private struct BooShopBody: View {
             tapSound()
             nav.show(.pass(from: "shop"))
         } label: {
-            HStack(spacing: 14) {
-                Image("icon_crown").resizable().scaledToFit().frame(width: 74, height: 62)
+            HStack(spacing: 10) {
+                Image("icon_crown").resizable().scaledToFit().frame(width: 60, height: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("shop.pass"))
                         .font(theme.font(.display, size: 22))
@@ -130,7 +130,8 @@ private struct BooShopBody: View {
                     Text(store.isPass ? L("pass.active") : L("shop.pass.sub"))
                         .font(theme.font(.bodyBold, size: 14))
                         .foregroundStyle(theme.color(.text))
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 Spacer(minLength: 0)
             }
@@ -146,6 +147,7 @@ private struct BooShopBody: View {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .stroke(theme.moneyColor("colors.gold", Color.yellow), lineWidth: 3)
             )
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.4), radius: 10, x: 0, y: 8)
         }
         .buttonStyle(.plain)
@@ -153,15 +155,14 @@ private struct BooShopBody: View {
 
     private var removeAdsCard: some View {
         MoneyCard {
-            HStack(spacing: 12) {
-                Image("icon_noads").resizable().scaledToFit().frame(width: 52, height: 52)
+            HStack(spacing: 10) {
+                Image("icon_noads").resizable().scaledToFit().frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("shop.noads"))
                         .font(theme.font(.bodyBold, size: 17))
                         .foregroundStyle(theme.color(.text))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     Text(L("shop.noads.sub"))
                         .font(theme.font(.body, size: 14))
                         .foregroundStyle(theme.color(.textSoft))

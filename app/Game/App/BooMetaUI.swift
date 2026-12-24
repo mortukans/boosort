@@ -215,54 +215,6 @@ struct BooMetaPressStyle: ButtonStyle {
     }
 }
 
-/// Coins with a plus; tap opens the shop.
-struct BooMetaCoinPill: View {
-    @EnvironmentObject private var services: GameServices
-    @Environment(\.theme) private var theme
-    let coins: Int
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            services.feel(.button)
-            action()
-        } label: {
-            HStack(spacing: 6) {
-                Image("icon_coin")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 32, height: 32)
-                Text(verbatim: String(coins))
-                    .contentTransition(.numericText(value: Double(coins)))
-                    .animation(.easeOut(duration: 0.7), value: coins)
-                    .font(theme.font(.display, size: 19))
-                    .foregroundColor(theme.booMetaColor("colors.text", 0xFFF6E6))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(theme.booMetaColor("colors.button.teal.mid", 0x40DCC6))
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .black))
-                        .foregroundColor(theme.booMetaColor("colors.button.teal.text", 0x05332F))
-                }
-                .frame(width: 30, height: 30)
-            }
-            .padding(.leading, 6)
-            .padding(.trailing, 5)
-            .frame(height: 44)
-            .background(
-                Capsule().fill(Color(booMetaHex: 0x150B36, alpha: 0.85))
-            )
-            .overlay(
-                Capsule().stroke(theme.booMetaColor("colors.line", 0x7D5FE0), lineWidth: 2)
-            )
-        }
-        .buttonStyle(BooMetaPressStyle())
-        .accessibilityLabel(Text(L("a11y.coins", n: coins)))
-    }
-}
-
 /// Left button, title, coin pill, optional sub line.
 struct BooMetaTopBar: View {
     @Environment(\.theme) private var theme
@@ -273,10 +225,26 @@ struct BooMetaTopBar: View {
     let onIcon: () -> Void
     let onCoins: () -> Void
 
+    @EnvironmentObject private var services: GameServices
+
+    /// The same gear, back button and coins as in every other header (R03-40).
+    @ViewBuilder
+    private var button: some View {
+        let action: () -> Void = {
+            services.feel(.button)
+            onIcon()
+        }
+        switch icon {
+        case .gear: ShellIconButton(image: "icon_gear", action: action)
+        case .back: ShellIconButton(symbol: "chevron.left", action: action)
+        case .close: ShellIconButton(symbol: "xmark", action: action)
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: -4) {
             HStack(spacing: 8) {
-                BooMetaIconButton(icon: icon, action: onIcon)
+                button
                 Text(title)
                     .font(theme.font(.display, size: 24))
                     .foregroundColor(theme.booMetaColor("colors.text", 0xFFF6E6))
@@ -284,16 +252,16 @@ struct BooMetaTopBar: View {
                     .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
                     .shadow(color: Color(booMetaHex: 0x2B1470), radius: 0, x: 0, y: 2)
-                BooMetaCoinPill(coins: coins, action: onCoins)
+                ShellCoinPill()
             }
+            .frame(height: 60)
             if let subtitle = subtitle {
                 Text(subtitle)
                     .font(theme.font(.bodyBold, size: 17))
                     .foregroundColor(Color(booMetaHex: 0xE4D9FF))
             }
         }
-        .padding(.horizontal, BooMetaLayout.side)
-        .padding(.top, 4)
+        .padding(.horizontal, 14)
     }
 }
 
@@ -338,6 +306,8 @@ struct BooMetaButton: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background(face)
+            .compositingGroup()
+            .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 8)
         }
         .buttonStyle(BooMetaPressStyle())
     }
@@ -373,11 +343,7 @@ struct BooMetaButton: View {
                              theme.booMetaColor(base + "bottom", bottom)],
                     startPoint: .top, endPoint: .bottom))
             VStack {
-                Capsule()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(height: height * 0.18)
-                    .padding(.horizontal, height * 0.3)
-                    .padding(.top, height * 0.08)
+                BooGloss(height: height)
                 Spacer(minLength: 0)
             }
         }
@@ -465,13 +431,13 @@ struct BooMetaSheetFrame<Content: View>: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .padding(.horizontal, 26)
-            .frame(height: 52)
+            .frame(height: 46)
             .background(
                 ZStack {
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(theme.booMetaColor("colors.ribbon.lip", 0x8A1250))
                         .offset(y: 5)
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(LinearGradient(
                             colors: [theme.booMetaColor("colors.ribbon.top", 0xFF8FC0),
                                      theme.booMetaColor("colors.ribbon.mid", 0xEE3F8C),

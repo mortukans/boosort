@@ -196,6 +196,7 @@ private struct HomeTile: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 74)
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.35), radius: 8, x: 0, y: 8)
         }
         .buttonStyle(ShellPressStyle())
@@ -266,6 +267,8 @@ struct ShellHouseView: View {
         let blink: String
         let center: CGPoint
         let height: CGFloat
+        let room: Int
+        let slot: Int
     }
 
     var body: some View {
@@ -290,7 +293,7 @@ struct ShellHouseView: View {
                 .frame(width: width, height: height)
                 .mask(ShellRectMask(rects: litRects, scale: scale))
             if let room = newRoom, let rect = roomRect(room) {
-                ShellLightUp(image: "house_lit", rect: rect, scale: scale)
+                ShellLightUp(image: "house_lit", rect: rect, scale: scale, isRoom: true)
                     .id(room)
             }
             if !itemRects.isEmpty {
@@ -303,12 +306,13 @@ struct ShellHouseView: View {
                 ShellBlinkGhost(image: place.image, blink: place.blink)
                     .frame(height: place.height * scale)
                     .modifier(ShellFloat(amount: 5, duration: 1.7, delay: Double(place.id) * 0.45))
+                    .modifier(ShellFlyIn(isNew: place.room == newRoom, order: place.slot, height: place.height * scale * 1.6))
                     .position(x: place.center.x * scale, y: place.center.y * scale)
             }
             ShellBlinkGhost(image: "wisp_happy", blink: "wisp_blink")
-                .frame(height: 170 * scale)
+                .frame(height: 255 * scale)
                 .modifier(ShellFloat(amount: 8, duration: 2.0))
-                .position(x: 150 * scale, y: 150 * scale)
+                .position(x: 120 * scale, y: 130 * scale)
         }
         .frame(width: width, height: height, alignment: .topLeading)
         .accessibilityHidden(true)
@@ -363,11 +367,12 @@ struct ShellHouseView: View {
             let cell = rect.width / CGFloat(max(1, inRoom))
             let x = rect.minX + cell * (CGFloat(slot) + 0.5)
             let y = rect.minY + rect.height * (slot % 2 == 0 ? 0.45 : 0.55)
-            let height = min(rect.height * 0.55, 120, max(78, cell * 1.35))
+            let height = min(rect.height * 0.75, 160, max(88, cell * 1.35))
             let face = k % 3 == 0 ? "happy" : "idle"
             out.append(Placement(id: k, image: ShellArt.ghost(family, pose: "free", face: face),
                                  blink: ShellArt.ghost(family, pose: "free", face: "sleep"),
-                                 center: CGPoint(x: x, y: y), height: height))
+                                 center: CGPoint(x: x, y: y), height: height,
+                                 room: BooRules.rooms.firstIndex(of: room) ?? 0, slot: slot))
         }
         return out
     }

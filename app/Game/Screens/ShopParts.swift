@@ -85,13 +85,7 @@ struct MoneyButtonStyle: ButtonStyle {
             .background(
                 shape
                     .fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
-                    .overlay(alignment: .top) {
-                        Capsule()
-                            .fill(Color.white.opacity(0.35))
-                            .frame(height: height * 0.16)
-                            .padding(.horizontal, height * 0.3)
-                            .padding(.top, height * 0.08)
-                    }
+                    .overlay(alignment: .top) { BooGloss(height: height) }
             )
             .offset(y: isDown ? 4 : 0)
             .background(shape.fill(lip).offset(y: 6))
@@ -157,46 +151,6 @@ struct MoneyIconButton: View {
     }
 }
 
-/// Coins with a "+" that leads to the coin packs.
-struct MoneyCoinPill: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject var economy: Economy
-    let onPlus: () -> Void
-
-    var body: some View {
-        Button(action: onPlus) {
-            HStack(spacing: 6) {
-                Image("icon_coin").resizable().scaledToFit().frame(width: 34, height: 34)
-                Text(verbatim: String(economy.coins))
-                    .contentTransition(.numericText(value: Double(economy.coins)))
-                    .animation(.easeOut(duration: 0.7), value: economy.coins)
-                    .font(theme.font(.display, size: 19))
-                    .foregroundStyle(theme.color(.text))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    // Never "12...": with larger text the title gets smaller, not the number.
-                    .frame(minWidth: 44)
-                    .fixedSize(horizontal: true, vertical: false)
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .black))
-                    .foregroundStyle(theme.moneyColor("colors.button.teal.text", Color.black))
-                    .frame(width: 30, height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(theme.moneyColor("colors.button.teal.mid", Color.green))
-                    )
-            }
-            .padding(.leading, 4)
-            .padding(.trailing, 5)
-            .frame(height: 44)
-            .background(Capsule().fill(theme.moneyColor("colors.nightDeep", Color.black).opacity(0.85)))
-            .overlay(Capsule().stroke(theme.moneyColor("colors.line", Color.purple), lineWidth: 2))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(L("a11y.coins", n: economy.coins)))
-    }
-}
-
 /// The top row: icon button, title, coin pill.
 struct MoneyTopBar: View {
     @Environment(\.theme) private var theme
@@ -206,8 +160,13 @@ struct MoneyTopBar: View {
     let onPlus: () -> Void
 
     var body: some View {
+        // The same gear and coins as in every other header (R03-40).
         HStack(spacing: 8) {
-            leading
+            if let image = leading.image {
+                ShellIconButton(image: image, action: leading.action)
+            } else {
+                ShellIconButton(symbol: leading.systemName ?? "xmark", action: leading.action)
+            }
             Spacer(minLength: 4)
             Text(title)
                 .font(theme.font(.display, size: 24))
@@ -216,9 +175,9 @@ struct MoneyTopBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 4)
-            MoneyCoinPill(economy: economy, onPlus: onPlus)
+            ShellCoinPill(onPlus: onPlus)
         }
-        .frame(height: 52)
+        .frame(height: 60)
         .padding(.horizontal, 14)
     }
 }
@@ -253,6 +212,7 @@ struct MoneyCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .stroke(theme.moneyColor("colors.line", Color.purple), lineWidth: 2)
             )
+            .compositingGroup()
             .shadow(color: Color.black.opacity(0.35), radius: 8, x: 0, y: 6)
     }
 }

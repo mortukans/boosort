@@ -110,8 +110,8 @@ private struct BooPassBody: View {
 
     private func hero(small: Bool) -> some View {
         // As large as in the design, so the terms and the links are in the first view (R01 B-049).
-        let big: CGFloat = small ? 80 : 100
-        let side: CGFloat = small ? 56 : 68
+        let big: CGFloat = small ? 56 : 100
+        let side: CGFloat = small ? 40 : 68
         return ZStack {
             Circle()
                 .fill(RadialGradient(
@@ -137,7 +137,7 @@ private struct BooPassBody: View {
             VStack(alignment: .leading, spacing: small ? 4 : 8) {
                 ForEach(0..<rows.count, id: \.self) { index in
                     HStack(spacing: 12) {
-                        Image(rows[index].0).resizable().scaledToFit().frame(width: 36, height: 36)
+                        Image(rows[index].0).resizable().scaledToFit().frame(width: small ? 28 : 36, height: small ? 28 : 36)
                         Text(L(rows[index].1))
                             .font(theme.font(.bodyBold, size: small ? 15 : 17))
                             .foregroundStyle(theme.color(.text))
@@ -186,7 +186,7 @@ private struct BooPassBody: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, BooPhone.isShort ? 8 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
