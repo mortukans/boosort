@@ -1,3 +1,4 @@
+import StoreKitTest
 import XCTest
 
 /// Review round R03: a random player, and the clock. Every check writes PASS or FAIL lines to notes.txt.
@@ -54,7 +55,8 @@ extension ReviewVideos {
                 // A panel in the way (stuck, won, need more): tap its middle and its X.
                 if touches % 60 == 0 { taps([CGPoint(x: 356, y: 200), CGPoint(x: 195, y: 520), CGPoint(x: 195, y: 578)], every: 0.4); pause(0.6) }
             }
-            pause(5)
+            // Put a ghost that is still picked up back, so the whole board can be compared.
+            tap(CGPoint(x: 195, y: 640)); pause(5)
             keep("monkey-\(level)")
             let faults = found("MISMATCH")
             check("MONKEY", app.state == .runningForeground && faults.isEmpty,
@@ -85,6 +87,7 @@ extension ReviewVideos {
                 _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 600), to: CGPoint(x: 195, y: Double.random(in: 150...800)), seconds: 0.2)
             }
         }
+        if app.state != .runningForeground, app.state != .notRunning { app.activate() }
         pause(4); keep("monkey-everywhere")
         let places = Set(found(" route ").map { $0.components(separatedBy: "route ").last?.prefix(8) ?? "" })
         check("MONKEY", app.state == .runningForeground && found("MISMATCH").isEmpty && places.count > 5,
@@ -128,7 +131,10 @@ extension ReviewVideos {
         at(1, -60)
         guard openHaunt() else { return XCTFail("no board 2") }
         pause(1); play("win", first: 3); at(1, 120); lastPlan = 0
-        playToTheEnd(); _ = waitForPanel("win", seconds: 30); pause(1.5); keep("midnight-3-won-after")
+        playToTheEnd()
+        // From day 3 on the game asks once whether it may remind: before the win panel.
+        if waitForPanel("reminder", seconds: 12) { pause(1); keep("midnight-3-reminder"); press("Not now") }
+        _ = waitForPanel("win", seconds: 30); pause(1.5); keep("midnight-3-won-after")
         check("B-029", seen("2 days in a row"), "won two minutes after midnight: 2 days in a row")
         press("Home"); pause(2)
         press("Daily Haunt", orContains: "Daily Haunt"); pause(2); keep("midnight-4-next-haunt")
@@ -181,8 +187,48 @@ extension ReviewVideos {
         for _ in 0..<2 { _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 620), to: CGPoint(x: 195, y: 230), seconds: 0.5); pause(1) }
         keep("try-1-shop")
         note("shop buttons: " + app.buttons.allElementsBoundByIndex.map { $0.label }.joined(separator: " | "))
-        press("Honey", orContains: "Honey"); pause(2); keep("try-2-after-tap")
-        note("buttons: " + app.buttons.allElementsBoundByIndex.map { $0.label }.joined(separator: " | "))
+        press("600"); pause(1.5); keep("try-2-offer")
+        press("Try it once")
+        guard waitForBoard(level: 60) else { return XCTFail("no board after the video") }
+        pause(1.5); keep("try-3-honey")
+        pourOnBoard([[6, 9], [6, 8]])
+        check("B-069", waitForPanel("fail", seconds: 20), "stuck with the tried jars"); pause(1.5)
+        press("Try again"); pause(4); keep("try-4-after-try-again")
+        press("Paused"); pause(1); press("Home"); pause(1.5); press("Shop"); pause(1.5)
+        for _ in 0..<2 { _ = ReviewTouch.drag(from: CGPoint(x: 195, y: 620), to: CGPoint(x: 195, y: 230), seconds: 0.5); pause(1) }
+        keep("try-5-shop-again")
+    }
+
+    /// R03-01: the pass coins arrive while Home stays open over midnight. R03-06, R03-35: the room lights up.
+    func testR03_PassCoinsAndNewRoom() throws {
+        clock(0)
+        let shop = try SKTestSession(configurationFileNamed: "Products")
+        shop.resetToDefaultState()
+        shop.disableDialogs = true
+        shop.clearTransactions()
+        launch(["-testSave", "-fresh", "-atLevel", "8"], keepsLog: false)
+        pause(3); tap(CGPoint(x: 195, y: 633)); pause(2)
+        press("No Ads", orContains: "No Ads"); pause(4)
+        let start = events(from: 0).count
+        press("Start 7 days free", orContains: "7 days free"); pause(4); keep("pass-1-bought-on-home")
+        check("R03-01", found("amount=100", from: start).count == 1, "bought on Home: 100 coins at once")
+        let midnight = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 30)
+        clock(midnight.timeIntervalSince(Date())); pause(2); keep("pass-2-over-midnight")
+        check("R03-01", found("amount=100", from: start).count == 2, "Home open over midnight: the next 100 coins")
+        clock(0)
+        app.terminate()
+        shop.clearTransactions()
+        pause(1)
+        // The attic after level 3, filmed.
+        launch(["-testSave", "-fresh", "-atLevel", "3"], keepsLog: false)
+        pause(2.5); tap(CGPoint(x: 195, y: 633)); pause(2); press("Play level 3")
+        guard waitForBoard(level: 3) else { return XCTFail("no board 3") }
+        record("R03-35-room-lights-up")
+        pause(1.5); playToTheEnd(); _ = waitForPanel("win", seconds: 25); pause(2.5)
+        pressNext()
+        for i in 1...8 { pause(0.35); keep("room-\(i)") }
+        pause(2)
+        stopRecording()
     }
 
     /// The board after the candle is out, a fast Undo in the same moment (B-051).
