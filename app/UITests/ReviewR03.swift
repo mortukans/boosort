@@ -150,14 +150,38 @@ extension ReviewVideos {
         check("T65", !app.buttons["Collect"].exists, "clock set back: no gift")
         press("Close"); pause(1)
         check("T64", found("coins_earned").count == coins, "nothing paid twice")
-        // App open ad: day 5, away for three hours.
-        at(4, 36_000)
-        let before = events(from: 0).count
-        XCUIDevice.shared.press(.home); pause(2)
-        at(4, 36_000 + 3 * 3600)
-        app.activate(); pause(4); keep("midnight-7-return")
-        check("B-036", !found("kind=app_open", from: before).isEmpty, "back after three hours on a later day: "
-              + (found(" ad_", from: before).last ?? "no ad decision"))
+        clock(0)
+    }
+
+    /// B-036, T38 to T40: the ad after a longer absence, from day 2, and never two without playing.
+    func testR03_AppOpenAd() {
+        clock(0)
+        launch(["-testSave", "-fresh", "-atLevel", "20"], keepsLog: false)
+        pause(2.5); tap(CGPoint(x: 195, y: 633)); pause(2)
+        func leave(from start: Double, for seconds: Double) -> String {
+            clock(start); pause(1.5)
+            let before = events(from: 0).count
+            XCUIDevice.shared.press(.home); pause(2)
+            clock(start + seconds); pause(0.5)
+            app.activate(); pause(4)
+            return found(" ad_", from: before).last ?? "nothing"
+        }
+        let day = 86_400.0
+        let first = leave(from: 0, for: 3 * 3600)
+        check("T38", first.contains("tooEarlyInLife") || !Calendar.current.isDate(Date().addingTimeInterval(3 * 3600), inSameDayAs: Date()),
+              "day 1, three hours away: \(first)")
+        let short = leave(from: 2 * day, for: 1800)
+        check("T38", short == "nothing", "day 3, half an hour away: \(short)")
+        let long = leave(from: 2 * day + 3600, for: 3 * 3600)
+        check("B-036", long.contains("ad_shown kind=app_open"), "day 3, three hours away: \(long)")
+        let again = leave(from: 2 * day + 5 * 3600, for: 3 * 3600)
+        check("T40", again.contains("twoInARow"), "again without playing: \(again)")
+        press("Play level 20")
+        guard waitForBoard(level: 20) else { return XCTFail("no board") }
+        pause(1); play("win", first: 1); pause(1)
+        let played = leave(from: 2 * day + 9 * 3600, for: 3 * 3600)
+        check("B-036", played.contains("ad_shown kind=app_open"), "after a move: \(played)")
+        keep("app-open-back-on-the-board")
         clock(0)
     }
 

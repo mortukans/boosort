@@ -257,7 +257,13 @@ final class AdDirector: ObservableObject {
             history: history,
             rules: config.values.ads
         )
-        guard decision.shouldShow else { return }
+        if case .skip(let reason) = decision {
+            // A short look at another app is no ad decision worth a line.
+            if reason != .notAwayLongEnough {
+                analytics.log(.adSkipped(kind: FullScreenAdKind.appOpen.rawValue, reason: reason.rawValue))
+            }
+            return
+        }
         saveAsShown(.appOpen)
         let shown = await ads.showAppOpen()
         if shown {
