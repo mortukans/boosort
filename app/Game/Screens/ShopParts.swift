@@ -175,8 +175,8 @@ struct MoneyCoinPill: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     // Never "12...": with larger text the title gets smaller, not the number.
-                    .fixedSize(horizontal: true, vertical: false)
                     .frame(minWidth: 44)
+                    .fixedSize(horizontal: true, vertical: false)
                 Image(systemName: "plus")
                     .font(.system(size: 15, weight: .black))
                     .foregroundStyle(theme.moneyColor("colors.button.teal.text", Color.black))
