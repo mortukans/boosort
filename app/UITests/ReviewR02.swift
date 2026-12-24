@@ -1,3 +1,4 @@
+import StoreKitTest
 import XCTest
 
 /// The checks of RETEST.md, part A, with real touches. Every check writes PASS or FAIL lines to notes.txt.
@@ -449,6 +450,63 @@ extension ReviewVideos {
         for name in ["undo", "restart", "level_stuck"] {
             let count = events(from: 0).filter { $0.contains("analytics \(name)") }.count
             check("B-076", count == 1, "\(name) sent \(count) time(s)")
+        }
+    }
+
+    // MARK: Prices and purchases, with Apple's local test shop. No account, no money.
+
+    func testR02_Prices() throws {
+        let shop = try SKTestSession(configurationFileNamed: "Products")
+        shop.resetToDefaultState()
+        shop.disableDialogs = true
+        shop.clearTransactions()
+        launch(["-testSave", "-fresh", "-atLevel", "8", "-shot", "pass"], keepsLog: false)
+        pause(5); keep("B-049-pass-with-prices")
+        let privacy = app.buttons["Privacy"].firstMatch
+        let height = app.frame.height
+        check("B-049", privacy.exists && privacy.frame.maxY <= height, "links end at \(Int(privacy.frame.maxY)) of \(Int(height))")
+        reopen("shop"); pause(4); keep("B-039-shop-with-prices")
+        func button(_ part: String) -> XCUIElement {
+            return app.buttons.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+        }
+        check("B-039", button("1.99").exists, "the shop shows prices")
+        guard button("1.99").exists else { return }
+        let coins = events(from: 0).count
+        tap(CGPoint(x: button("1.99").frame.midX, y: button("1.99").frame.midY)); pause(5); keep("SHOP-after-500-coins")
+        note("coins: " + events(from: coins).joined(separator: " // "))
+        check("SHOP", hasEvent("coins_earned amount=500", from: coins), "500 coins bought once: "
+              + "\(events(from: coins).filter { $0.contains("amount=500") }.count)")
+        tap(CGPoint(x: button("7.99").frame.midX, y: button("7.99").frame.midY)); pause(5); keep("SHOP-after-remove-ads")
+        check("SHOP", !button("7.99").exists, "Remove ads bought: no price any more")
+        reopen("level-8")
+        guard waitForBoard(level: 8) else { return XCTFail("no board") }
+        pause(1.5); let before = events(from: 0).count
+        playToTheEnd(); _ = waitForPanel("win", seconds: 25); pause(1); keep("SHOP-win-without-ads")
+        check("SHOP", !hasEvent("ad_shown", from: before), "no ad after a win with Remove ads")
+        reopen("pass"); pause(4)
+        press("Start 7 days free", orContains: "7 days free"); pause(5); keep("SHOP-after-pass")
+        reopen("shop"); pause(4); keep("SHOP-with-pass")
+        note("events: " + events(from: 0).suffix(8).joined(separator: " // "))
+    }
+
+    /// The app is closed while an ad is on the screen (stand-in ads are too short, so the real test ad is used).
+    func testR02_PassNextPlace() {
+        home(at: 5); press("Play level 5")
+        for level in 5...13 {
+            guard waitForBoard(level: level) else { return }
+            pause(1.2)
+            if hasEvent(" panel twist", from: max(0, events(from: 0).count - 6)) { press("Got it"); pause(1) }
+            let before = events(from: 0).count
+            playToTheEnd(); _ = waitForPanel("win", seconds: 25); pause(3.2)
+            if hasEvent("sheet pass-auto", from: before) {
+                press("Close"); pause(1.5)
+                let next = place(of: "Next") ?? .zero, double = place(of: "Double coins") ?? .zero
+                check("NEXT", abs(double.y - next.y - 78) < 6, "iOS says Next is at \(Int(next.y)), Double coins at \(Int(double.y))")
+                press("Next")
+                check("NEXT", waitForEvent(" route play", from: before + 1, seconds: 8), "Next goes on")
+                return
+            }
+            pressNext()
         }
     }
 }

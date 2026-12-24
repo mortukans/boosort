@@ -1,2 +1,1 @@
-tests
-tests6
+list testR02_Prices testR02_PassNextPlace testR02_AdPauseAfterKill
