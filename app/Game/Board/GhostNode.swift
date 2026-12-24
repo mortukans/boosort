@@ -77,7 +77,7 @@ final class GhostNode: SKNode {
     private var blinkAt: TimeInterval
     private var shownName = ""
     /// The base sizes ignore the face: it is only a texture swap.
-    private var stretchX: CGFloat = 1
+    private(set) var stretchX: CGFloat = 1
     private var stretchY: CGFloat = 1
     private var squashAmount: CGFloat = 0
     private var squashStart: TimeInterval = -10

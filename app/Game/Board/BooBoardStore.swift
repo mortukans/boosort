@@ -75,6 +75,11 @@ enum BooBoardStore {
                             usedExtraJar: false, lanterns: [:])
     }
 
+    /// Points of the All Night Long run that is still open, 0 if there is none.
+    static func openRunScore(in save: SaveStore) -> Int {
+        return load(.endless, from: save)?.score ?? 0
+    }
+
     static func store(_ board: BooBoardSave, slot: Slot, in save: SaveStore) {
         let name = key(slot)
         let isNew = save.data.blobs[name] == nil

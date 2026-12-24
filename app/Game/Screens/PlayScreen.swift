@@ -379,11 +379,9 @@ struct BooPlayRun: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
-                saveEndlessBest()
                 if overlay == .none, session.report == nil { overlay = .pause }
             }
         }
-        .onDisappear(perform: saveEndlessBest)
     }
 
     private var isOverShown: Bool {
@@ -916,12 +914,6 @@ struct BooPlayRun: View {
     private func closeEndlessRun() {
         session.isClosed = true
         BooBoardStore.clear(.endless, level: session.level, services: services)
-    }
-
-    /// The best score is safe on every way out: the shop, the background, a closed app (R01 B-005).
-    private func saveEndlessBest() {
-        guard session.mode == .endless, !session.isClosed, let score = hud.score else { return }
-        BooProgress.raiseEndlessBest(score, services: services)
     }
 
     // MARK: Pause

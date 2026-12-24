@@ -191,7 +191,8 @@ final class JarNode {
         case .only:
             addPlaque(family: jar.key, radius: w * 0.25, at: CGPoint(x: 0, y: w * 0.20))
         }
-        if jar.done {
+        // The cork comes with the lantern, not while the ghosts still melt (R03-24).
+        if jar.done, lanternStart != nil {
             cork.removeFromParent()
             extras.addChild(cork)
             layoutCork(drop: 0)
@@ -342,6 +343,11 @@ final class JarNode {
 
     /// Shake 0.11 W, about four turns in 380 ms.
     func shake() {
+        // Less motion: a small squeeze says no as well.
+        if isCalm {
+            pulse()
+            return
+        }
         let reach = w * 0.11
         back.run(.tween(0.38) { [weak self] q in
             guard let self = self else { return }

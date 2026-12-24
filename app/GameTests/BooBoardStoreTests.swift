@@ -115,4 +115,19 @@ final class BooBoardStoreTests: XCTestCase {
         XCTAssertEqual(found?.usedExtraJar, true)
         XCTAssertNil(found?.revivesUsed)
     }
+
+    /// R03-27: the start screen shows the points of the open run, so an undo can take them back.
+    func testScoreOfTheOpenRun() {
+        let save = SaveStore(folder: makeFolder())
+        XCTAssertEqual(BooBoardStore.openRunScore(in: save), 0)
+        var run = BooBoardSave(level: 3, state: state([3, 3]), history: [], undosLeft: 2, usedExtraJar: false, lanterns: [:])
+        run.score = 110
+        BooBoardStore.store(run, slot: .endless, in: save)
+        XCTAssertEqual(BooBoardStore.openRunScore(in: save), 110)
+        run.score = 90
+        BooBoardStore.store(run, slot: .endless, in: save)
+        XCTAssertEqual(BooBoardStore.openRunScore(in: save), 90)
+        BooBoardStore.remove(.endless, from: save)
+        XCTAssertEqual(BooBoardStore.openRunScore(in: save), 0)
+    }
 }

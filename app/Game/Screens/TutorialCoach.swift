@@ -96,6 +96,10 @@ struct BooCoachOverlay: View {
         .allowsHitTesting(false)
         .onAppear { logStep() }
         .onChange(of: step) { _, _ in logStep() }
+        .onChange(of: BooCoach.text(level: level, step: step, moves: moves, mode: mode), initial: true) { _, text in
+            // The bubble is a picture for the eyes only: VoiceOver says it.
+            if let text = text { UIAccessibility.post(notification: .announcement, argument: text) }
+        }
     }
 
     private func logStep() {

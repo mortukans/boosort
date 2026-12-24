@@ -269,6 +269,7 @@ final class BooBoardScene: SKScene {
                 ghost.zPosition = depth(of: i)
                 let target = layout.ghostPosition(jar: j, index: i)
                 if animated {
+                    ghost.stretch(x: 1, y: 1)
                     ghost.run(.move(to: target, duration: 0.32).eased(.easeOut), withKey: "place")
                 } else {
                     ghost.removeAction(forKey: "place")
@@ -385,7 +386,8 @@ final class BooBoardScene: SKScene {
                 let place = layout.ghostPosition(jar: j, index: i)
                 if hypot(ghost.position.x - place.x, ghost.position.y - place.y) > layout.w * 0.2 { return "jar \(j) slot \(i): off its place" }
                 if ghost.alpha < 0.95 || ghost.isHidden || ghost.parent == nil { return "jar \(j) slot \(i): not seen" }
-                if abs(ghost.xScale - 1) > 0.12 { return "jar \(j) slot \(i): xScale \(ghost.xScale)" }
+                if abs(ghost.stretchX - 1) > 0.1 { return "jar \(j) slot \(i): narrow \(ghost.stretchX)" }
+                if ghost.pose != .stack || ghost.leavesTrail { return "jar \(j) slot \(i): still in its flying look" }
             }
         }
         let known = Set(ghosts.joined().map { ObjectIdentifier($0) })
@@ -481,7 +483,10 @@ final class BooBoardScene: SKScene {
             if ghost.isFlying { continue }
             // A shy swap that is cut short here left the ghost narrow (R01 B-052).
             ghost.stretch(x: 1, y: 1)
+            // Picked up while the jars still drop in: the intro leaves this ghost alone from now on (R03-21).
+            ghost.alpha = 1
             let rest = layout.ghostPosition(jar: jar, index: index)
+            let x0 = ghost.position.x
             if k == 0 {
                 let hover = layout.mouth(jar).y - w * 0.02
                 ghost.zPosition = 60
@@ -490,7 +495,7 @@ final class BooBoardScene: SKScene {
                     let e = CGFloat(CACurrentMediaTime() - start)
                     let t = Ease.clamp(e / 0.17, 0, 1)
                     let bob = calm ? 0 : sin(e / 0.26) * w * 0.05 * t
-                    node.position = CGPoint(x: rest.x, y: Ease.lerp(rest.y, hover, Ease.back(t)) + bob)
+                    node.position = CGPoint(x: Ease.lerp(x0, rest.x, Ease.out(t)), y: Ease.lerp(rest.y, hover, Ease.back(t)) + bob)
                 }, withKey: "place")
             } else {
                 let lift = CGFloat(run - k)
@@ -499,7 +504,7 @@ final class BooBoardScene: SKScene {
                     let e = CGFloat(CACurrentMediaTime() - start)
                     let t = Ease.clamp(e / 0.17, 0, 1)
                     let hop = calm ? 0 : abs(sin(e / 0.22 + phase)) * w * 0.03
-                    node.position = CGPoint(x: rest.x, y: rest.y + w * 0.10 * Ease.back(t) * lift + hop)
+                    node.position = CGPoint(x: Ease.lerp(x0, rest.x, Ease.out(t)), y: rest.y + w * 0.10 * Ease.back(t) * lift + hop)
                 }, withKey: "place")
             }
         }
@@ -538,6 +543,7 @@ final class BooBoardScene: SKScene {
         guard ghosts.indices.contains(jar) else { return }
         for (i, ghost) in ghosts[jar].enumerated() where !ghost.isFlying && ghost.action(forKey: "place") != nil {
             ghost.zPosition = depth(of: i)
+            ghost.stretch(x: 1, y: 1)
             ghost.run(.move(to: layout.ghostPosition(jar: jar, index: i), duration: 0.12).eased(.easeOut), withKey: "place")
         }
     }
@@ -654,6 +660,7 @@ final class BooBoardScene: SKScene {
     private func launch(_ ghost: GhostNode, from: Int, to: Int, index: Int, order k: Int, count: Int,
                         wait: TimeInterval, rise: TimeInterval, fly: TimeInterval, dive: TimeInterval, direction: CGFloat) {
         ghost.removeAction(forKey: "place")
+        ghost.alpha = 1
         ghost.isFlying = true
         ghost.leavesTrail = false
         ghost.zPosition = 60 + CGFloat(count - k)
@@ -778,7 +785,13 @@ final class BooBoardScene: SKScene {
         output?.boardFeel(.giggle)
         for (order, i) in [n - 1, n - 2].enumerated() {
             let ghost = ghosts[jar][i]
+            // The jar was tapped while this ghost was still in the air: out of its flying look (R03-22).
             ghost.isFlying = false
+            ghost.leavesTrail = false
+            removeFlyer(ghost)
+            ghost.setPose(.stack)
+            ghost.zRotation = 0
+            ghost.alpha = 1
             ghost.show(order == 0 ? "happy" : "wow", for: 0.7)
             let from = ghost.position
             let target = layout.ghostPosition(jar: jar, index: i)
@@ -830,14 +843,9 @@ final class BooBoardScene: SKScene {
         melting[color] = group
         lanternColors[jar] = color
         if selected == jar { selected = nil }
-        let slot = layout.slots[jar]
-        let cy = slot.foot.y + slot.height * 0.42
-        let w = layout.w
         let start = delay + 0.06
         for (i, ghost) in group.reversed().enumerated() {
             let k = group.count - 1 - i
-            let y0 = layout.ghostPosition(jar: jar, index: k).y
-            let x = slot.foot.x
             ghost.run(.sequence([
                 .wait(forDuration: start),
                 .run { [weak self, weak ghost] in
@@ -854,8 +862,14 @@ final class BooBoardScene: SKScene {
                     ghost.setGlow(.none)
                     ghost.show("happy", for: 1.2)
                 },
-                .tween(0.46) { [weak ghost] q in
-                    guard let ghost = ghost else { return }
+                .tween(0.46) { [weak self, weak ghost] q in
+                    guard let self = self, let ghost = ghost, self.layout.slots.indices.contains(jar) else { return }
+                    // Read every time: an extra jar moves this jar while its ghosts melt (R03-24).
+                    let slot = self.layout.slots[jar]
+                    let w = self.layout.w
+                    let x = slot.foot.x
+                    let y0 = self.layout.ghostPosition(jar: jar, index: k).y
+                    let cy = slot.foot.y + slot.height * 0.42
                     let u = Ease.inOut(q)
                     let a = u * .pi * 2 * 1.5 + CGFloat(k) * .pi / 2
                     let r = sin(q * .pi) * w * 0.16
@@ -1265,7 +1279,9 @@ final class BooBoardScene: SKScene {
             jars[j].rebuildExtras(for: jar)
             if !jar.done {
                 jars[j].putOut()
-            } else if let color = lanternColors[j], let family = GhostFamily(rawValue: color), jars[j].lanternStart == nil {
+            } else if let color = lanternColors[j], let family = GhostFamily(rawValue: color), jars[j].lanternStart == nil,
+                      // Still melting: its lantern lights by itself (R03-25).
+                      action(forKey: "free-\(color)") == nil {
                 jars[j].lightNow(color: family.glow)
             }
             refreshGlows(j)
@@ -1396,7 +1412,11 @@ final class BooBoardScene: SKScene {
             parts.append(BooPlayCopy.text("a11y.empty", "Empty."))
         } else {
             let asleep = BooPlayCopy.text("a11y.asleep", "asleep")
-            let list = jar.g.reversed().map { $0 & BooEngine.asleep != 0 ? asleep : name($0 & 15) }
+            let shy = BooPlayCopy.text("a11y.shy", "shy")
+            let list = jar.g.reversed().map { ghost -> String in
+                if ghost & BooEngine.asleep != 0 { return asleep }
+                return ghost & BooEngine.shy != 0 ? "\(name(ghost & 15)) \(shy)" : name(ghost & 15)
+            }
             parts.append(BooPlayCopy.text("a11y.top", "From the top: {list}.", ["list": list.joined(separator: ", ")]))
         }
         switch jar.type {
@@ -1408,9 +1428,12 @@ final class BooBoardScene: SKScene {
         if jar.cap > 4 { parts.append(BooPlayCopy.text("a11y.tall", "Room for five.")) }
         if selected == j {
             parts.append(BooPlayCopy.text("a11y.selected", "Picked up."))
+            if BooEngine.canSwap(jar) { parts.append(BooPlayCopy.text("a11y.swap", "Tap again to swap the top two.")) }
         } else if let from = selected, BooEngine.canPour(state, from, j) {
             parts.append(BooPlayCopy.text("a11y.pour", "Can pour."))
         }
+        // The guided first level: say which jar the hand points at.
+        if guidedJar == j { parts.append(BooPlayCopy.text("a11y.guided", "Tap this one.")) }
         return parts.joined(separator: " ")
     }
 

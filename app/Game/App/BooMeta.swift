@@ -130,7 +130,7 @@ struct BooMetaState {
             streak: BooProgress.dailyStreak(services),
             dailyDone: BooProgress.isDailyDone(services),
             dailyReward: BooProgress.dailyReward(services),
-            endlessBest: BooProgress.endlessBest(services),
+            endlessBest: max(BooProgress.endlessBest(services), BooBoardStore.openRunScore(in: services.save)),
             giftReady: BooProgress.isGiftReady(services),
             isPass: services.store.isPass
         )

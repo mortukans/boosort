@@ -74,6 +74,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     private var savedRun: BooBoardSave?
     /// The best score before this run, so "New best!" is right although the best score is saved early.
     private var bestBefore = 0
+    /// The board on the screen. `boardNumber` counts up at the winning move already (R03-29).
+    private var shownBoard = 1
 
     init(session: PlaySession) {
         self.session = session
@@ -131,6 +133,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         savedRun = run
         runSeed = seed
         boardNumber = max(1, run.level)
+        shownBoard = boardNumber
         undosLeft = run.undosLeft
         wax = run.wax ?? wax
         score = run.score ?? 0
@@ -177,6 +180,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         coachStep = BooCoach.isGuided(level: session.level, mode: session.mode) && restored == nil ? 0 : 99
         applyCoach(scene)
         self.scene = scene
+        shownBoard = boardNumber
         publishHUD()
         // The play screen resets the header when it appears, which may come after this: write it again next turn.
         Task { @MainActor [weak self] in self?.publishHUD() }
@@ -225,7 +229,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         if isEndless {
             hud.score = score
             hud.wax = wax
-            hud.boardNumber = boardNumber
+            hud.boardNumber = shownBoard
             hud.familiesFreed = familiesInRun
             hud.bestBefore = bestBefore
         }
@@ -428,7 +432,11 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         guard !BooEngine.isWin(state) else { return }
         let isUsed = state.moves > 0 || usedExtraJar || undosLeft != BooRules.freeUndos || session.revivesUsed > 0
             || (isEndless && boardNumber > 1)
-        guard isUsed else { return }
+        guard isUsed else {
+            // Everything was taken back for free: the board saved before must not come back (R03-28).
+            if !isEndless { BooBoardStore.clear(session.mode, level: session.level, services: services) }
+            return
+        }
         write(state: state, history: Array(scene.history.suffix(BooBoardSave.historyLimit)),
               lanterns: scene.lanternColors, services: services)
     }
@@ -446,8 +454,8 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
             save.families = familiesInRun
             save.steps = steps.suffix(BooBoardSave.historyLimit).map { [$0.wax, $0.score, $0.families] }
             save.bestBefore = bestBefore
-            // With every move, so the start screen shows the new best also after the app was killed (R01 B-005).
-            BooProgress.raiseEndlessBest(score, services: services)
+            // The best score is not raised here: an undo can take points back (R03-27). The start screen reads the
+            // score of the open run from this save, so a killed app shows it too (R01 B-005).
         }
         BooBoardStore.save(save, mode: session.mode, services: services)
     }
