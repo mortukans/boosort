@@ -116,19 +116,19 @@ struct BooCoachBubble: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return Text(text)
-            .font(theme.font(.bodyBold, size: 19))
+            .font(theme.font(.bodyBold, size: 18))
             .foregroundStyle(Color(shellHex: 0x3A1C78))
             .multilineTextAlignment(.center)
             .lineSpacing(1)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 15)
             .padding(.top, 10)
             .padding(.bottom, 11)
             .background(shape.fill(Color(shellHex: 0xFFF6E6)))
             .background(shape.fill(Color(shellHex: 0xC9A7F0)).offset(y: 5))
             .compositingGroup()
             .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 14)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 8)
     }
 }
 
