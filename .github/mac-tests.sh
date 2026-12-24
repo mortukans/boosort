@@ -108,13 +108,35 @@ starts)
   newsim 440 iPhone-17-Pro-Max iPhone-16-Pro-Max; bash $S/shots.sh out/l.txt out/screens/440
   newsim 390 iPhone-16e iPhone-17e iPhone-14; bash $S/shots.sh out/l.txt out/screens/390; rm -f out/l.txt
   startrecorder; play testR02_MenusFilm; play testExtra_ReplayLevel2; play testR02_LessMotion ;;
+hang)
+  # The start while iOS's notification service does not answer (it is stopped on purpose, in our own simulator only).
+  mkdir -p out/hang
+  for i in 1 2 3 4; do
+    case $((i % 3)) in 0) newsim h$i iPhone-SE-3rd-generation;; 1) newsim h$i iPhone-17-Pro-Max iPhone-16-Pro-Max;; 2) newsim h$i iPhone-16e iPhone-17e iPhone-14;; esac
+    for k in normal frozen1 frozen2; do
+      xcrun simctl terminate "$UDID" $BUNDLE 2>/dev/null
+      if [ $k = frozen1 ]; then
+        xcrun simctl spawn "$UDID" launchctl list | grep -i usernotif | tee -a out/hang/services.txt
+        for d in $(xcrun simctl spawn "$UDID" launchctl list | awk 'tolower($3) ~ /usernotif/ && $1 ~ /^[0-9]+$/ {print $1}'); do ps -o pid=,command= -p "$d" | tee -a out/hang/services.txt; kill -STOP "$d"; done
+      fi
+      P=$(xcrun simctl launch "$UDID" $BUNDLE | awk '{print $2}'); sleep 6
+      sample "$P" 1 -file out/hang/$i-$k.txt >/dev/null 2>&1
+      xcrun simctl io "$UDID" screenshot --type=jpeg out/hang/$i-$k.jpg >/dev/null 2>&1
+      echo "$i $k $(uptime | sed 's/.*load/load/')" >> out/hang/load.txt
+    done
+    for d in $(xcrun simctl spawn "$UDID" launchctl list | awk 'tolower($3) ~ /usernotif/ && $1 ~ /^[0-9]+$/ {print $1}'); do kill -CONT "$d"; done
+    xcrun simctl shutdown "$UDID" >/dev/null 2>&1
+  done ;;
 extra)
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder; play testExtra_RestartThenAd ;;
 tests)
   newsim 375 iPhone-SE-3rd-generation
   xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
   printf '23-shop|-shot shop|6\n25-settings|-shot settings|6\n23-shop-12500-coins|-shot shop -coins 12500|6\n19-house-12500-coins|-shot house -coins 12500|6\n05-home|-shot home|6\n20-families-12500-coins|-shot families -coins 12500|6\n' > out/l.txt; bash $S/shots.sh out/l.txt out/screens/375-largest-text; rm -f out/l.txt
-  newsim 390 iPhone-16e iPhone-17e iPhone-14
+  printf '05-home|-shot home|6\n06-map|-shot map|6\n12-win|-shot level-24 -panel win|6\n23-shop|-shot shop|6\n24-pass|-shot pass|6\n25-settings|-shot settings|6\nstate-map-300-won|-shot map -finished 300|6\nstate-map-end|-shot map -finished 299|6\nstate-map-new-player|-shot map -finished 0|6\n' > out/l.txt
+  xcrun simctl ui "$UDID" content_size large; bash $S/shots.sh out/l.txt out/screens/375
+  newsim 440 iPhone-17-Pro-Max iPhone-16-Pro-Max; bash $S/shots.sh out/l.txt out/screens/440
+  newsim 390 iPhone-16e iPhone-17e iPhone-14; bash $S/shots.sh out/l.txt out/screens/390; rm -f out/l.txt
   xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$UDID" \
     -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
     -skip-testing:BooSortUITests/ReviewVideos 2>&1 | tee out/tests.txt
