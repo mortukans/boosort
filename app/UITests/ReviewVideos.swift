@@ -345,7 +345,7 @@ final class ReviewVideos: XCTestCase {
 
     // MARK: Playing
 
-    private func playTutorialLevel1() {
+    func playTutorialLevel1() {
         guard waitForBoard(level: 1), let jars = plan()?.jars, jars.count >= 3 else { return XCTFail("level 1 did not open") }
         pause(2.5)
         mark("tutorial, level 1")
