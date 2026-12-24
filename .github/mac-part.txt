@@ -1,2 +1,2 @@
-tests
-t3
+list testR03_AppOpenAd testR03_Midnight testR02_Prices testR02_PassNextPlace
+m5
