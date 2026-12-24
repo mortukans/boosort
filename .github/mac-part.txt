@@ -1,1 +1,2 @@
-list testR02_Prices testR02_PassNextPlace testR02_AdPauseAfterKill
+hang
+hang2
