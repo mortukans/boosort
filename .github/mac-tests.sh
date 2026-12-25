@@ -143,7 +143,9 @@ tests)
   xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$UDID" \
     -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
     -skip-testing:BooSortUITests/ReviewVideos 2>&1 | tee out/tests.txt
-  [ "${PIPESTATUS[0]}" = 0 ] || FAILED="tests" ;;
+  [ "${PIPESTATUS[0]}" = 0 ] || FAILED="tests"
+  # And the review tests named after the part.
+  startrecorder; for t in $(awk 'NR==1{$1=""; print}' .github/mac-part.txt); do play $t; done ;;
 esac
 # Raw recordings are too large for the upload: 720 pixels wide, 30 frames per second, same speed, nothing cut.
 sleep 2

@@ -41,6 +41,19 @@ extension ReviewVideos {
         check("F1", searched > 0 && late.isEmpty, "\(searched) restarts during the search, offers over a fresh board: \(late)")
     }
 
+    /// Hint on a jammed board just before the fail panel comes: after the X of both no offer with an old number.
+    func testF2_HintOnJammedBoard() {
+        open(60)
+        pourOnBoard([[6, 9], [6, 8]])
+        tap(CGPoint(x: 195, y: 700))
+        pause(4)
+        if offer != nil { note("the offer came first"); press("Close") }
+        check("F2", waitForPanel("fail", seconds: 20), "the fail panel comes")
+        pause(5)
+        press("Close"); pause(2.5); keep("F2-after-the-x")
+        check("F2", offer == nil, "one move taken back with the X, then: \(offer ?? "no offer")")
+    }
+
     /// R01-18, B-070: a new install that only plays the Daily Haunt is asked after the third night, then sees the banner.
     func testF3_OnlyDailyHaunts() {
         let clock = folder.appendingPathComponent("clock")
