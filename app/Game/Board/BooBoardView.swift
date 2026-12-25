@@ -358,7 +358,11 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
                     "a11y.hint", ["a": String(move.from + 1), "b": String(move.to + 1)]))
             } else {
                 let back = await Task.detached(priority: .userInitiated) {
-                    BooEngine.stepsBackToWinnable(history: history)
+                    #if DEBUG
+                    // Tests: a slow phone, so the player can do something else before the search ends.
+                    if BooShot.has("-slowHint") { try? await Task.sleep(nanoseconds: 6_000_000_000) }
+                    #endif
+                    return BooEngine.stepsBackToWinnable(history: history)
                 }.value
                 self.isThinking = false
                 guard current.state == state, self.ownsHUD, !self.session.isClosed, self.session.report == nil else { return }
