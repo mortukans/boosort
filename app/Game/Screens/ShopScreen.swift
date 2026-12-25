@@ -106,7 +106,8 @@ private struct BooShopBody: View {
         .animation(.easeInOut(duration: 0.2), value: toast.text)
         // Also while a video is on its way: up to 5 seconds, and it must never open in a level the player went to
         // in the meantime (R03-10).
-        .disabled(store.isPurchasing || isBusy)
+        // Not during a purchase: Apple's window covers the screen, and if iOS never answers the player must get out.
+        .disabled(isBusy)
         .onAppear {
             // Back from a try-out level that was left through Pause: the player's own style returns.
             BooPerks.endTryOut(save: save)

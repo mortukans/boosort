@@ -70,6 +70,7 @@ private struct BooPassBody: View {
                                 .underline()
                                 .multilineTextAlignment(.center)
                                 .frame(minHeight: tight ? 30 : 44)
+                                .disabled(store.isPurchasing)
                         }
                         links
                     }
@@ -92,7 +93,6 @@ private struct BooPassBody: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .disabled(store.isPurchasing)
         .onAppear {
             guard !didLog else { return }
             didLog = true
@@ -228,7 +228,7 @@ private struct BooPassBody: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(MoneyButtonStyle(theme: theme, kind: .primary, height: 62, fontSize: 24))
-        .disabled(store.isPass)
+        .disabled(store.isPass || store.isPurchasing)
         .padding(.top, 4)
     }
 
@@ -331,6 +331,12 @@ private struct BooPassBody: View {
         nav.dismissSheet()
     }
 
+    /// After a purchase or Restore. The player may have closed this screen meanwhile: never close another one.
+    private func closeIfOpen() async {
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        if nav.sheet == .pass(from: from) { nav.dismissSheet() }
+    }
+
     private func buy(_ kind: ProductKind) async {
         services.audio.play(.button)
         services.haptics.tap()
@@ -344,8 +350,7 @@ private struct BooPassBody: View {
         case .success:
             services.haptics.success()
             toast.show(L("toast.bought"))
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            nav.dismissSheet()
+            await closeIfOpen()
         case .pending:
             toast.show(LMoney("shop.pending"))
         case .cancelled:
@@ -361,8 +366,7 @@ private struct BooPassBody: View {
         if !found, store.wasRestoreCancelled { return }
         toast.show(found ? L("toast.restored") : LMoney(store.wasRestoreOffline ? "shop.offline" : "shop.restore.none"))
         if found, store.isPass {
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            nav.dismissSheet()
+            await closeIfOpen()
         }
     }
 }

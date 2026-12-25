@@ -47,6 +47,12 @@ final class Store: ObservableObject {
     private let prefix: String
     private let analytics: AnalyticsLogging
     private var updatesTask: Task<Void, Never>?
+    private var purchaseNumber = 0
+
+    #if DEBUG
+    /// Tests: the first purchase after the start never gets an answer from iOS.
+    private static var hangsOnce = ProcessInfo.processInfo.arguments.contains("-purchaseHangs")
+    #endif
 
     private static let passKey = "cached_is_pass"
     private static let removeAdsKey = "cached_remove_ads"
@@ -122,11 +128,25 @@ final class Store: ObservableObject {
     func buy(_ kind: ProductKind) async -> PurchaseOutcome {
         guard !isPurchasing, let product = products[kind] else { return .failed }
         isPurchasing = true
-        defer { isPurchasing = false }
+        purchaseNumber += 1
+        let number = purchaseNumber
+        defer { if number == purchaseNumber { isPurchasing = false } }
+        // iOS sometimes never answers. Then the next purchase must be possible without closing the app. An answer that
+        // still comes is handled as usual, here or through Transaction.updates.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            if let self = self, number == self.purchaseNumber { self.isPurchasing = false }
+        }
         analytics.log(.purchaseStarted(product: kind.rawValue))
 
         let outcome: PurchaseOutcome
         do {
+            #if DEBUG
+            if Store.hangsOnce {
+                Store.hangsOnce = false
+                try await Task.sleep(nanoseconds: 3_600_000_000_000)
+            }
+            #endif
             let result = try await product.purchase()
             switch result {
             case .success(let verification):
