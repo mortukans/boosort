@@ -48,6 +48,8 @@ final class Store: ObservableObject {
     private let analytics: AnalyticsLogging
     private var updatesTask: Task<Void, Never>?
     private var purchaseNumber = 0
+    private var checksStarted = 0
+    private var lastCheckUsed = 0
 
     #if DEBUG
     /// Tests: the first purchase after the start never gets an answer from iOS.
@@ -222,6 +224,8 @@ final class Store: ObservableObject {
 
     /// Call at launch and whenever the app becomes active: a subscription can end while the app sleeps.
     func refreshEntitlements() async {
+        checksStarted += 1
+        let check = checksStarted
         var pass = false
         var forever = false
         for await result in StoreKit.Transaction.currentEntitlements {
@@ -235,6 +239,10 @@ final class Store: ObservableObject {
                 break
             }
         }
+        // Coming back from Apple's purchase window starts one check, the purchase itself another. The older one may not
+        // know the purchase yet: when it ends last, it does not count.
+        guard check > lastCheckUsed else { return }
+        lastCheckUsed = check
         if isPass != pass { isPass = pass }
         if hasRemoveAds != forever { hasRemoveAds = forever }
         UserDefaults.standard.set(pass, forKey: Store.passKey)
