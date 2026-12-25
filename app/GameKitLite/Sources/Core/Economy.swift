@@ -314,17 +314,35 @@ final class Economy: ObservableObject {
         let known = save.data.dailyDoneKeys
         let returning = current.nightsAside.filter { $0 <= today && !known.contains($0) }
         let future = known.filter { $0 > limit }
+        // The same for what a later day has paid already: put aside, so that day does not pay again when it is here.
+        func repair(_ kind: String, _ key: inout String, _ used: inout Int) {
+            if key > limit {
+                current.paidAside.append(PaidDay(kind: kind, key: key, used: used))
+                key = today
+            }
+            let here = current.paidAside.filter { $0.kind == kind && $0.key <= today }
+            guard let last = here.max(by: { ($0.key, $0.used) < ($1.key, $1.used) }) else { return }
+            current.paidAside.removeAll { $0.kind == kind && $0.key <= today }
+            guard last.key >= key else { return }
+            used = last.key > key ? last.used : max(used, last.used)
+            key = last.key
+        }
         save.update { data in
-            if data.lastGiftKey > limit { data.lastGiftKey = today }
-            if data.lastPassGiftKey > limit { data.lastPassGiftKey = today }
-            if data.freeHintsKey > limit { data.freeHintsKey = today }
+            var once = 0
+            repair("gift", &data.lastGiftKey, &once)
+            repair("pass", &data.lastPassGiftKey, &once)
+            repair("hints", &data.freeHintsKey, &data.freeHintsUsed)
             if !returning.isEmpty || !future.isEmpty {
                 data.dailyDoneKeys = known.filter { $0 <= limit } + returning
                 data.dailyStreak = Economy.streak(endingWith: data.dailyDoneKeys)
             }
         }
         current.nightsAside = current.nightsAside.filter { $0 > today } + future
-        if current.freeCoinsKey > limit { current.freeCoinsKey = today }
+        var coinsKey = current.freeCoinsKey
+        var coinsUsed = current.freeCoinsUsed
+        repair("coins", &coinsKey, &coinsUsed)
+        current.freeCoinsKey = coinsKey
+        current.freeCoinsUsed = coinsUsed
         if current != extras { save.setValue(current, key: Economy.extrasKey) }
     }
 
@@ -378,12 +396,21 @@ final class Economy: ObservableObject {
     }
 }
 
+/// "gift", "pass", "hints" or "coins" of one day, and how many of them were used.
+struct PaidDay: Codable, Equatable {
+    var kind: String
+    var key: String
+    var used: Int
+}
+
 /// Small economy facts that the shared SaveData has no field for. A missing field keeps its start value.
 struct EconomyExtras: Codable, Equatable {
     var freeCoinsKey: String = ""
     var freeCoinsUsed: Int = 0
     /// Solved nights later than the phone's date (see repairFutureDays).
     var nightsAside: [String] = []
+    /// Days later than the phone's date that have paid already (see repairFutureDays).
+    var paidAside: [PaidDay] = []
 
     init() {}
 
@@ -392,9 +419,10 @@ struct EconomyExtras: Codable, Equatable {
         freeCoinsKey = try box.decodeIfPresent(String.self, forKey: .freeCoinsKey) ?? ""
         freeCoinsUsed = try box.decodeIfPresent(Int.self, forKey: .freeCoinsUsed) ?? 0
         nightsAside = try box.decodeIfPresent([String].self, forKey: .nightsAside) ?? []
+        paidAside = try box.decodeIfPresent([PaidDay].self, forKey: .paidAside) ?? []
     }
 
     enum CodingKeys: String, CodingKey {
-        case freeCoinsKey, freeCoinsUsed, nightsAside
+        case freeCoinsKey, freeCoinsUsed, nightsAside, paidAside
     }
 }

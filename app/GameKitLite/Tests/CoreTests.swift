@@ -161,6 +161,30 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(economy.recordDailyWin(now: day(-1)), 6)
     }
 
+    /// The date set back a few days at one start and then right again: nothing of a day is paid a second time.
+    func testClockFarBackPaysNoDayTwice() {
+        let economy = makeEconomy(SaveStore(folder: makeFolder()))
+        let today = Date()
+        func day(_ back: Int) -> Date { return DayClock.calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: today), 30)
+        XCTAssertGreaterThan(economy.claimPassGift(isPass: true, now: today), 0)
+        for _ in 0..<2 { XCTAssertEqual(economy.claimFreeCoins(40, perDay: 5, now: today), 40) }
+        XCTAssertEqual(economy.useHint(level: 1, isPass: true, now: today), .passFree)
+        let hints = economy.freeHintsLeft(isPass: true, now: today)
+        for back in [4, 9] {
+            economy.repairFutureDays(now: day(back))
+            XCTAssertEqual(economy.claimDailyGift(amount: 30, now: day(back)), 0)
+            economy.repairFutureDays(now: today)
+            XCTAssertEqual(economy.claimDailyGift(amount: 30, now: today), 0)
+            XCTAssertEqual(economy.claimPassGift(isPass: true, now: today), 0)
+            XCTAssertEqual(economy.freeCoinsLeft(perDay: 5, now: today), 3)
+            XCTAssertEqual(economy.freeHintsLeft(isPass: true, now: today), hints)
+        }
+        economy.repairFutureDays(now: day(-1))
+        XCTAssertEqual(economy.claimDailyGift(amount: 30, now: day(-1)), 30)
+        XCTAssertEqual(economy.freeCoinsLeft(perDay: 5, now: day(-1)), 5)
+    }
+
     /// B-040: "Need more?" shows the price that is taken, also when a config changes it.
     func testPackPriceComesFromTheConfig() throws {
         let folder = makeFolder()
