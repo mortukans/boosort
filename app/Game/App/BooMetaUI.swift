@@ -469,6 +469,7 @@ struct BooMetaToast: View {
                     .padding(.bottom, 110)
                     .transition(.opacity)
                     .task(id: message) {
+                        UIAccessibility.post(notification: .announcement, argument: message)
                         try? await Task.sleep(nanoseconds: 1_500_000_000)
                         if text == message {
                             withAnimation(.easeOut(duration: 0.2)) { text = nil }
