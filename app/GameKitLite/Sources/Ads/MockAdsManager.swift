@@ -41,12 +41,38 @@ final class MockAdsManager: AdsManaging {
         guard isAdAvailable, !isShowingFullScreenAd else { return false }
         isShowingFullScreenAd = true
         onFullScreenChange?(true)
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-adPage") {
+            await showPage()
+        } else {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, adSeconds) * 1_000_000_000))
+        }
+        #else
         try? await Task.sleep(nanoseconds: UInt64(max(0, adSeconds) * 1_000_000_000))
+        #endif
         shown.append(kind)
         isShowingFullScreenAd = false
         onFullScreenChange?(false)
         return true
     }
+
+    #if DEBUG
+    /// Tests: a real full-screen page over the game for 6 seconds, presented and closed as Google's ads are, so SwiftUI
+    /// sees its screens go and come back.
+    private func showPage() async {
+        guard let presenter = TopViewController.find() else { return }
+        let page = UIViewController()
+        page.view.backgroundColor = .systemTeal
+        page.modalPresentationStyle = .fullScreen
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            presenter.present(page, animated: true) { done.resume() }
+        }
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            page.dismiss(animated: true) { DispatchQueue.main.async { done.resume() } }
+        }
+    }
+    #endif
 
     func bannerHeight(forWidth width: CGFloat) -> CGFloat {
         return width > 0 ? 60 : 0
