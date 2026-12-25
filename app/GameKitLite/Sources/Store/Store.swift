@@ -266,7 +266,7 @@ extension Product.SubscriptionPeriod {
         }
     }
 
-    /// "month" or "year", for "€3.99 per month".
+    /// "month" or "year", for "€7.99 per month".
     var perText: String {
         switch unit {
         case .day: return value == 1 ? "day" : "\(value) days"

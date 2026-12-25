@@ -372,7 +372,7 @@ private struct BooPassBody: View {
 }
 
 /// Puts StoreKit values into the design's English sentences. No price is ever typed in code: the sample price in
-/// the string ("€19.99") is only a marker that gets replaced. Without a StoreKit price the marker is removed.
+/// the string ("€49.99") is only a marker that gets replaced. Without a StoreKit price the marker is removed.
 enum PassPriceText {
     private static let pricePattern = "[€$£]\\s?[0-9]+(?:[.,][0-9]+)?"
 
@@ -397,13 +397,13 @@ enum PassPriceText {
         return result
     }
 
-    /// "7 days free. That is €1.67 a month" -> "That is €1.67 a month" when there is no trial.
+    /// "7 days free. That is €4.17 a month" -> "That is €4.17 a month" when there is no trial.
     static func dropFirstSentence(_ text: String) -> String {
         guard let range = text.range(of: ". ") else { return text }
         return String(text[range.upperBound...])
     }
 
-    /// "Free for 7 days, then €19.99 per year. ..." -> "€19.99 per year. ..." when there is no trial.
+    /// "Free for 7 days, then €49.99 per year. ..." -> "€49.99 per year. ..." when there is no trial.
     static func dropTrialLead(_ text: String) -> String {
         guard let range = text.range(of: ", then ") else { return text }
         let rest = String(text[range.upperBound...])
