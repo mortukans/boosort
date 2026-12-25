@@ -38,6 +38,8 @@ final class BooPlayHUD: ObservableObject {
     var onStuckAnswer: ((Bool) -> Void)?
     /// The board sets this to true once it listens to `.booTakeBackOneMove`. The fail panel shows its X only then.
     var supportsTakeBack = false
+    /// The game whose board writes here (see BooBoardModel.ownsHUD).
+    weak var session: PlaySession?
 
     func reset() {
         moves = nil

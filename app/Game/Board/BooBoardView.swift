@@ -42,7 +42,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     @Published private(set) var toast: String?
     /// The board cannot be won any more: offer to take this many moves back for free.
     private(set) var stuckOffer: Int? {
-        didSet { BooPlayHUD.shared.stuckOffer = stuckOffer }
+        didSet { if ownsHUD { BooPlayHUD.shared.stuckOffer = stuckOffer } }
     }
     /// Set when a booster ran out; the view opens "Need more?" ("hints", "jars" or "undo").
     @Published var needMore: String?
@@ -83,6 +83,10 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         boardNumber = max(1, session.mode == .endless ? session.level : 1)
     }
 
+    /// The header and the offers belong to the board that was opened last. A search that started on the board before
+    /// (Restart, or Home and another level) may still end after that.
+    private var ownsHUD: Bool { return BooPlayHUD.shared.session === session }
+
     var isEndless: Bool { return session.mode == .endless }
     var isCoaching: Bool { return coachStep < BooCoach.level1.count }
 
@@ -93,6 +97,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         self.coachRoom = coachRoom
         guard scene == nil, !isLoading, size.width > 40, size.height > 80 else { return }
         self.services = services
+        BooPlayHUD.shared.session = session
         BooPlayHUD.shared.supportsTakeBack = true
         BooPlayHUD.shared.onStuckAnswer = { [weak self] takesBack in
             if takesBack { self?.acceptStuckOffer() } else { self?.dismissStuckOffer() }
@@ -222,6 +227,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
     #endif
 
     private func publishHUD() {
+        guard ownsHUD else { return }
         let hud = BooPlayHUD.shared
         hud.moves = moves
         hud.coachStep = coachStep
@@ -332,7 +338,9 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
         Task { @MainActor [weak self] in
             let move = await Task.detached(priority: .userInitiated) { BooEngine.hint(state) }.value
             guard let self = self else { return }
-            guard let current = self.scene, current === scene, current.state == state else {
+            // Closed: the player restarted meanwhile. Reported: the fail panel is open and has its own offers.
+            guard let current = self.scene, current === scene, current.state == state,
+                  self.ownsHUD, !self.session.isClosed, self.session.report == nil else {
                 self.isThinking = false
                 return
             }
@@ -353,7 +361,7 @@ final class BooBoardModel: ObservableObject, BooBoardDelegate {
                     BooEngine.stepsBackToWinnable(history: history)
                 }.value
                 self.isThinking = false
-                guard current.state == state else { return }
+                guard current.state == state, self.ownsHUD, !self.session.isClosed, self.session.report == nil else { return }
                 if back > 0 {
                     self.stuckOffer = back
                     services.feel(.panel)
