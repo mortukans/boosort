@@ -261,6 +261,10 @@ struct BPPanelNote: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 10)
                 .transition(.opacity)
+                // "No video right now" and the like: the only answer to the tap, so VoiceOver has to say it.
+                .onChange(of: text, initial: true) { _, text in
+                    UIAccessibility.post(notification: .announcement, argument: text)
+                }
         }
     }
 }
