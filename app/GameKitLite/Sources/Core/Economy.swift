@@ -308,20 +308,24 @@ final class Economy: ObservableObject {
     func repairFutureDays(now: Date = DayClock.now) {
         let today = DayClock.key(for: now)
         let limit = DayClock.key(for: DayClock.calendar.date(byAdding: .day, value: 1, to: now) ?? now)
+        var current = extras
+        // The date may also have been wrong only now (far back, then right again): those nights were put aside, not
+        // thrown away. Each one returns as soon as its day is here.
+        let known = save.data.dailyDoneKeys
+        let returning = current.nightsAside.filter { $0 <= today && !known.contains($0) }
+        let future = known.filter { $0 > limit }
         save.update { data in
             if data.lastGiftKey > limit { data.lastGiftKey = today }
             if data.lastPassGiftKey > limit { data.lastPassGiftKey = today }
             if data.freeHintsKey > limit { data.freeHintsKey = today }
-            if data.dailyDoneKeys.contains(where: { $0 > limit }) {
-                data.dailyDoneKeys.removeAll { $0 > limit }
+            if !returning.isEmpty || !future.isEmpty {
+                data.dailyDoneKeys = known.filter { $0 <= limit } + returning
                 data.dailyStreak = Economy.streak(endingWith: data.dailyDoneKeys)
             }
         }
-        var current = extras
-        if current.freeCoinsKey > limit {
-            current.freeCoinsKey = today
-            save.setValue(current, key: Economy.extrasKey)
-        }
+        current.nightsAside = current.nightsAside.filter { $0 > today } + future
+        if current.freeCoinsKey > limit { current.freeCoinsKey = today }
+        if current != extras { save.setValue(current, key: Economy.extrasKey) }
     }
 
     /// Nights in a row up to the latest solved one.
@@ -378,6 +382,8 @@ final class Economy: ObservableObject {
 struct EconomyExtras: Codable, Equatable {
     var freeCoinsKey: String = ""
     var freeCoinsUsed: Int = 0
+    /// Solved nights later than the phone's date (see repairFutureDays).
+    var nightsAside: [String] = []
 
     init() {}
 
@@ -385,9 +391,10 @@ struct EconomyExtras: Codable, Equatable {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         freeCoinsKey = try box.decodeIfPresent(String.self, forKey: .freeCoinsKey) ?? ""
         freeCoinsUsed = try box.decodeIfPresent(Int.self, forKey: .freeCoinsUsed) ?? 0
+        nightsAside = try box.decodeIfPresent([String].self, forKey: .nightsAside) ?? []
     }
 
     enum CodingKeys: String, CodingKey {
-        case freeCoinsKey, freeCoinsUsed
+        case freeCoinsKey, freeCoinsUsed, nightsAside
     }
 }
