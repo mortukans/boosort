@@ -155,20 +155,22 @@ extension ReviewVideos {
 
     /// B-036, T38 to T40: the ad after a longer absence, from day 2, and never two without playing.
     func testR03_AppOpenAd() {
-        clock(0)
+        // Ten in the morning of the first day, whatever the real time is: three hours later it is still day 1.
+        let morning = Calendar.current.startOfDay(for: Date()).addingTimeInterval(36_000).timeIntervalSince(Date())
+        clock(morning)
         launch(["-testSave", "-fresh", "-atLevel", "20"], keepsLog: false)
         pause(2.5); tap(CGPoint(x: 195, y: 633)); pause(2)
         func leave(from start: Double, for seconds: Double) -> String {
-            clock(start); pause(1.5)
+            clock(morning + start); pause(1.5)
             let before = events(from: 0).count
             XCUIDevice.shared.press(.home); pause(2)
-            clock(start + seconds); pause(0.5)
+            clock(morning + start + seconds); pause(0.5)
             app.activate(); pause(4)
             return found(" ad_", from: before).last ?? "nothing"
         }
         let day = 86_400.0
         let first = leave(from: 0, for: 3 * 3600)
-        check("T38", first.contains("tooEarlyInLife") || !Calendar.current.isDate(Date().addingTimeInterval(3 * 3600), inSameDayAs: Date()),
+        check("T38", first.contains("tooEarlyInLife"),
               "day 1, three hours away: \(first)")
         let short = leave(from: 2 * day, for: 1800)
         check("T38", short == "nothing", "day 3, half an hour away: \(short)")
