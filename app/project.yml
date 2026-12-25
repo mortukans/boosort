@@ -135,6 +135,7 @@ targets:
       - path: GameKitLite/Tests
       - path: Game/Rules
       - path: Game/Board/BooBoardStore.swift
+      - path: GameKitLite/Sources/Ads/AdSlot.swift
       - path: GameTests
       - path: Resources/levels.json
         buildPhase: resources

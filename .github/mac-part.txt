@@ -1,2 +1,1 @@
-tests
-t4
+list testF3_OnlyDailyHaunts testF1_HintThenRestart testF2_HintOnJammedBoard

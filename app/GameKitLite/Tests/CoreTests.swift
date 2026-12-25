@@ -143,6 +143,39 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(economy.recordDailyWin(now: day(-1)), 5)
     }
 
+    /// The phone's date was wrong (days or years back) at one start: the solved nights and the streak come back with it.
+    func testClockFarBackLosesNoNights() {
+        let save = SaveStore(folder: makeFolder())
+        let economy = makeEconomy(save)
+        let today = Date()
+        func day(_ back: Int) -> Date { return DayClock.calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        for back in [4, 3, 2, 1, 0] { economy.recordDailyWin(now: day(back)) }
+        let nights = Set(save.data.dailyDoneKeys)
+        economy.repairFutureDays(now: day(3))
+        economy.repairFutureDays(now: day(400))
+        economy.recordDailyWin(now: day(400))
+        economy.repairFutureDays(now: today)
+        XCTAssertTrue(nights.isSubset(of: save.data.dailyDoneKeys))
+        XCTAssertTrue(economy.isDailyDone(now: today))
+        XCTAssertEqual(economy.currentStreak(now: today), 5)
+        XCTAssertEqual(economy.recordDailyWin(now: day(-1)), 6)
+    }
+
+    /// B-040: "Need more?" shows the price that is taken, also when a config changes it.
+    func testPackPriceComesFromTheConfig() throws {
+        let folder = makeFolder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = RemoteConfigValues()
+        values.economy.hintCost = 90
+        try JSONEncoder().encode(values).write(to: folder.appendingPathComponent("remote_config.json"))
+        let config = RemoteConfig(bundle: try XCTUnwrap(Bundle(url: folder)), hostedURL: nil)
+        let economy = Economy(save: SaveStore(folder: makeFolder()), config: config, analytics: ConsoleAnalytics())
+        let coins = economy.coins
+        XCTAssertEqual(economy.hintPackPrice, 90)
+        XCTAssertTrue(economy.buyHintPack())
+        XCTAssertEqual(coins - economy.coins, 90)
+    }
+
     func testDayNumbers() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Riga"))

@@ -87,6 +87,9 @@ bugs)
   for t in $(grep -oE "func testBug[A-Za-z0-9_]+" app/UITests/ReviewBugs.swift | awk '{print $2}'); do play $t; done ;;
 list)
   # Second word and after in mac-part.txt: the tests to run.
+  xcodebuild test-without-building -project app/BooSort.xcodeproj -scheme BooSort -configuration Debug -destination "id=$SIMULATOR_ID" \
+    -derivedDataPath "$DERIVED_DATA" -clonedSourcePackagesDirPath "$PACKAGES_DIR" CODE_SIGNING_ALLOWED=NO -only-testing:BooSortTests 2>&1 | tee out/run-unit.txt
+  [ "${PIPESTATUS[0]}" = 0 ] || FAILED="$FAILED unit"
   newsim 390 iPhone-16e iPhone-17e iPhone-14; startrecorder
   for t in $(awk 'NR==1{$1=""; print}' .github/mac-part.txt); do play $t; done ;;
 starts)
