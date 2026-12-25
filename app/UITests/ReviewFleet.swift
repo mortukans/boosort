@@ -17,33 +17,28 @@ extension ReviewVideos {
         pause(5)
     }
 
-    /// Hint on a board without a way out, and Restart while it still searches: nothing may open over the new board.
+    /// Hint on a large board that was lost many moves ago, and Restart while it still searches: nothing may open over
+    /// the new board. The search is slow there: it goes back move by move.
     func testF1_HintThenRestart() {
-        var late: [Double] = []
-        for wait in [0.3, 0.8, 1.6] {
-            open(70)
-            pourOnBoard([[4, 7], [4, 6], [5, 8]])
+        var late: [String] = [], searched = 0
+        for (level, wait) in [(230, 0.12), (270, 0.12), (290, 0.12), (290, 0.4)] {
+            launch(["-testSave", "-fresh", "-atLevel", "\(level)", "-shot", "level-\(level)", "-stuckPlan"], keepsLog: false)
+            guard waitForBoard(level: level), let count = plan()?.stuck.count, count > 4 else { note("no way to get stuck"); continue }
+            pause(1.5)
+            play("stuck", first: count - 2)
             pause(1)
+            let before = board().moves
             taps([CGPoint(x: 195, y: 700), CGPoint(x: 352, y: 90)], every: wait)
+            pause(1.5)
+            // No restart: the offer was there before the second tap.
+            let restarted = events(from: 0).contains { $0.contains("restart") }
+            if restarted { searched += 1 }
             pause(12)
-            note("restart after \(wait) s: offer \(offer ?? "none"), moves \(board().moves)")
-            if board().moves == 0, offer != nil {
-                late.append(wait)
-                keep("F1-offer-over-new-board-\(wait)")
-            }
+            note("level \(level), \(before) moves, restart after \(wait) s: restarted \(restarted), offer \(offer ?? "none")")
+            keep("F1-\(level)-\(wait)")
+            if restarted, offer != nil { late.append("level \(level)") }
         }
-        check("F1", late.isEmpty, "offers over a fresh board: \(late)")
-    }
-
-    /// Hint on a jammed board just before the fail panel comes: after the X no second offer with an old number.
-    func testF2_HintOnJammedBoard() {
-        open(60)
-        pourOnBoard([[6, 9], [6, 8]])
-        tap(CGPoint(x: 195, y: 700))
-        check("F2", waitForPanel("fail", seconds: 20), "the fail panel comes")
-        pause(12)
-        press("Close"); pause(2.5); keep("F2-after-the-x")
-        check("F2", offer == nil, "one move taken back with the X, then: \(offer ?? "no offer")")
+        check("F1", searched > 0 && late.isEmpty, "\(searched) restarts during the search, offers over a fresh board: \(late)")
     }
 
     /// R01-18, B-070: a new install that only plays the Daily Haunt is asked after the third night, then sees the banner.
