@@ -16,7 +16,8 @@ struct BooShopScreen: View {
             services: services,
             economy: services.economy,
             store: services.store,
-            save: services.save
+            save: services.save,
+            today: services.today
         )
     }
 }
@@ -27,6 +28,8 @@ private struct BooShopBody: View {
     @ObservedObject var economy: Economy
     @ObservedObject var store: Store
     @ObservedObject var save: SaveStore
+    /// Changes at midnight: then the free coins can be watched again.
+    let today: String
 
     @Environment(\.theme) private var theme
     @StateObject private var toast = MoneyToastModel()
